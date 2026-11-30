@@ -296,8 +296,7 @@ static void tab_world(const feat::Status& st) {
 
     card_begin("bells", "Table ronde  \xC2\xB7  S\xC5\x93urs jumelles", "Les 9 cloches de mineur (pierres de forge [1-4] + pierres sombres [1-5]), comme si tu les avais donn\xC3\xA9" "es.");
     if (primary("D\xC3\xA9" "bloquer la vente des pierres de forge", st.flags)) feat::post(feat::Act::UnlockBells);
-    if (ImGui::Button("Mettre toutes les pierres de forge \xC3\xA0 99", ImVec2(-1, 0))) feat::post(feat::Act::GiveStones);
-    hint("Pierres de forge [1-8], sombres [1-9] et les deux pierres de dragon ancien (pour +25 et +10).");
+    hint("Les pierres, perles et souvenirs \xC3\xA0 obtenir sont dans l'onglet Give.");
     card_end();
 }
 
@@ -719,6 +718,52 @@ static void tab_player(const feat::Status& st) {
     card_end();
 }
 
+static void tab_give(const feat::Status& st) {
+    card_begin("gstones", "Pierres de forge", "Pierres de forge [1-8], sombres [1-9] et les deux pierres de dragon ancien (pour +25 et +10).");
+    if (primary("Mettre toutes les pierres de forge \xC3\xA0 99", st.player)) feat::post(feat::Act::GiveStones);
+    card_end();
+
+    card_begin("grem", "Souvenirs de boss", "Met chaque souvenir de boss \xC3\xA0 99 (ou au maximum autoris\xC3\xA9 par le jeu s'il est plus bas).");
+    if (primary("Tous les souvenirs de boss \xC3\xA0 99", st.player)) feat::post(feat::Act::GiveRemembrances);
+    card_end();
+
+    auto fams = feat::bell_families();
+    card_begin("gbells", "Perles clochettes par famille", "Donne les perles d'une famille (celles que tu n'as pas d\xC3\xA9j\xC3\xA0). Il reste \xC3\xA0 les remettre aux S\xC5\x93urs jumelles \xC3\xA0 la Table ronde pour d\xC3\xA9" "bloquer la vente.");
+    if (fams.empty()) hint(st.player ? "Liste des perles en cours de chargement\xE2\x80\xA6" : "Charge ta partie pour voir les perles.");
+    float w = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    int col = 0;
+    bool anySingle = false;
+    for (size_t i = 0; i < fams.size(); ++i) {
+        if (fams[i].ids.size() < 2) { anySingle = true; continue; }
+        if (col) ImGui::SameLine();
+        ImGui::PushID((int)i);
+        char lab[160];
+        snprintf(lab, sizeof(lab), "%s  [1-%zu]", fams[i].label.c_str(), fams[i].ids.size());
+        if (!st.player) ImGui::BeginDisabled();
+        if (ImGui::Button(lab, ImVec2(w, 0))) feat::post(feat::Act::GiveBells, (uint32_t)i);
+        if (!st.player) ImGui::EndDisabled();
+        ImGui::PopID();
+        col ^= 1;
+    }
+    card_end();
+
+    if (anySingle) {
+        card_begin("gbells1", "Perles de marchands et de PNJ", "Une perle par bouton.");
+        col = 0;
+        for (size_t i = 0; i < fams.size(); ++i) {
+            if (fams[i].ids.size() >= 2) continue;
+            if (col) ImGui::SameLine();
+            ImGui::PushID((int)i);
+            if (!st.player) ImGui::BeginDisabled();
+            if (ImGui::Button(fams[i].label.c_str(), ImVec2(w, 0))) feat::post(feat::Act::GiveBells, (uint32_t)i);
+            if (!st.player) ImGui::EndDisabled();
+            ImGui::PopID();
+            col ^= 1;
+        }
+        card_end();
+    }
+}
+
 static void tab_plus(const feat::Status& st) {
     card_begin("flail", "Fl\xC3\xA9" "au : rotation acc\xC3\xA9l\xC3\xA9r\xC3\xA9" "e", "Uniquement avec un fl\xC3\xA9" "au en main droite : rotation beaucoup plus rapide (plus de coups par seconde) sans changer ta vitesse de marche, et aucune consommation de PC ni d'endurance. Tout redevient normal d\xC3\xA8s que tu le ranges.");
     right_pill(st.flailActive ? "En rotation" : st.flailHeld ? "Fl\xC3\xA9" "au en main" : "Pas de fl\xC3\xA9" "au", st.flailActive ? C_WARN : st.flailHeld ? C_OK : C_DIM);
@@ -904,7 +949,7 @@ void draw() {
     float footer = 34;
     ImGui::BeginChild("body", ImVec2(0, -footer), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
     static int curTab = 0, wantTab = -1;
-    const int tabCount = 10;
+    const int tabCount = 11;
     if (!ImGui::IsKeyDown(ImGuiKey_GamepadBack)) {
         if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false)) wantTab = (curTab + tabCount - 1) % tabCount;
         if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)) wantTab = (curTab + 1) % tabCount;
@@ -934,6 +979,7 @@ void draw() {
         tab("Armes", tab_weapons);
         tab("Builds", tab_builds);
         tab("Cosm\xC3\xA9tique", tab_cosmetic);
+        tab("Give", tab_give);
         tab("Torrent", tab_torrent);
         tab("Joueur", tab_player);
         tab("Plus", tab_plus);

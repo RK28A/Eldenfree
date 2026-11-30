@@ -8,7 +8,7 @@ namespace feat {
 
 constexpr uint32_t GREYOLL_FLAG = 1050400800;
 
-enum class Act { ResetGreyoll, UnlockMap, UnlockGraces, UnlockBells, DupWeapon, RefreshInv, SaveCfg, OpenMenu, ResetCast, ResetJump, MapBase, MapDlc, GracesBase, GracesDlc, GiveBloodboil, ResetFlail, BuildSave, BuildLoad, BuildDelete, GiveStones };
+enum class Act { ResetGreyoll, UnlockMap, UnlockGraces, UnlockBells, DupWeapon, RefreshInv, SaveCfg, OpenMenu, ResetCast, ResetJump, MapBase, MapDlc, GracesBase, GracesDlc, GiveBloodboil, ResetFlail, BuildSave, BuildLoad, BuildDelete, GiveStones, GiveBells, GiveRemembrances };
 
 struct Status {
     bool menus = false;
@@ -77,5 +77,11 @@ struct GameMenu {
     std::vector<int> args;
 };
 const std::vector<GameMenu>& game_menus();
+
+struct BellFamily {
+    std::string label;
+    std::vector<uint32_t> ids;
+};
+std::vector<BellFamily> bell_families();
 
 }

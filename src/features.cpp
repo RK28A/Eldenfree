@@ -217,6 +217,138 @@ static void act_stones() {
     msg(m);
 }
 
+static std::mutex s_bellM;
+static std::vector<BellFamily> s_bells;
+
+std::vector<BellFamily> bell_families() {
+    std::lock_guard<std::mutex> lk(s_bellM);
+    return s_bells;
+}
+
+static bool strip_prefix(std::string& s, const char* p) {
+    size_t n = strlen(p);
+    if (s.size() < n) return false;
+    for (size_t i = 0; i < n; ++i)
+        if (tolower((unsigned char)s[i]) != tolower((unsigned char)p[i])) return false;
+    s.erase(0, n);
+    return true;
+}
+
+static void tick_bells(double t) {
+    static double next = 0;
+    static int tries = 0;
+    if (t < next || tries > 20 || !game::params_ready()) return;
+    {
+        std::lock_guard<std::mutex> lk(s_bellM);
+        if (!s_bells.empty()) return;
+    }
+    next = t + 5.0;
+    ++tries;
+    auto gt = game::param_tables("EQUIP_PARAM_GOODS_ST");
+    if (gt.empty()) return;
+    std::vector<std::pair<uint32_t, std::string>> found;
+    game::goods_search({L"clochette", L"bell bearing"}, found);
+    std::map<std::string, BellFamily> fam;
+    std::map<std::string, uint32_t> firstId;
+    for (auto& f : found) {
+        if (!game::param_find(gt[0], (int32_t)f.first)) continue;
+        std::string n = f.second;
+        while (!n.empty() && (n.back() == ' ' || n.back() == '\n' || n.back() == '\r')) n.pop_back();
+        bool numbered = false;
+        if (!n.empty() && n.back() == ']') {
+            size_t b = n.rfind('[');
+            if (b != std::string::npos && b > 0) {
+                n.erase(b);
+                while (!n.empty() && n.back() == ' ') n.pop_back();
+                numbered = true;
+            }
+        }
+        std::string key = n;
+        std::string label = n;
+        if (strip_prefix(label, "Perle clochette ")) {
+            if (!strip_prefix(label, "de ") && !strip_prefix(label, "du ") && !strip_prefix(label, "des ") && !strip_prefix(label, "d'")) strip_prefix(label, "d\xE2\x80\x99");
+        } else {
+            size_t p = label.find(" Bell Bearing");
+            if (p != std::string::npos) label.erase(p);
+        }
+        if (!label.empty()) label[0] = (char)toupper((unsigned char)label[0]);
+        if (label.empty()) label = n;
+        auto& bf = fam[key];
+        bf.label = label;
+        bf.ids.push_back(f.first);
+        if (!firstId.count(key) || f.first < firstId[key]) firstId[key] = f.first;
+        (void)numbered;
+    }
+    std::vector<BellFamily> out;
+    for (auto& kv : fam) {
+        std::sort(kv.second.ids.begin(), kv.second.ids.end());
+        out.push_back(kv.second);
+    }
+    std::sort(out.begin(), out.end(), [](const BellFamily& a, const BellFamily& b) {
+        if ((a.ids.size() > 1) != (b.ids.size() > 1)) return a.ids.size() > 1;
+        return a.ids[0] < b.ids[0];
+    });
+    if (out.empty()) return;
+    elog("Perles clochettes : %zu objets, %zu familles", found.size(), out.size());
+    std::lock_guard<std::mutex> lk(s_bellM);
+    s_bells = std::move(out);
+}
+
+static void act_remembrances() {
+    if (!game::player()) { msg("Charge ta partie d'abord"); return; }
+    auto gt = game::param_tables("EQUIP_PARAM_GOODS_ST");
+    if (gt.empty()) { msg("Souvenirs : param\xC3\xA8tres pas encore charg\xC3\xA9s"); return; }
+    std::vector<std::pair<uint32_t, std::string>> found;
+    game::goods_search({L"souvenir", L"remembrance"}, found);
+    bool canGive = game::g.itemGib && game::g.mapItemMan;
+    int done = 0, full = 0, failed = 0, types = 0;
+    for (auto& f : found) {
+        std::string n = f.second;
+        if (!(strip_prefix(n, "Souvenir ") || strip_prefix(n, "Remembrance "))) continue;
+        uintptr_t row = game::param_find(gt[0], (int32_t)f.first);
+        if (!row) continue;
+        ++types;
+        int maxNum = mem::rdv<int16_t>(row + 0x3A);
+        int target = (maxNum > 0 && maxNum < 99) ? maxNum : 99;
+        uint32_t item = 0x40000000u | f.first;
+        int held = game::inv_qty(item);
+        if (held >= target) { ++full; continue; }
+        if (held > 0) {
+            game::inv_qty(item, target);
+            held = game::inv_qty(item);
+        }
+        if (held >= target) { ++done; continue; }
+        if (!canGive) { ++failed; continue; }
+        game::give_item(item, target - std::max(held, 0));
+        ++done;
+    }
+    elog("Souvenirs : %d types, %d completes, %d deja au max, %d echec", types, done, full, failed);
+    if (!types) { msg("Souvenirs de boss introuvables dans les textes du jeu"); return; }
+    std::string m = "Souvenirs de boss au maximum : " + std::to_string(done + full) + "/" + std::to_string(types) + " types";
+    if (failed) m += " (" + std::to_string(failed) + " impossible(s) \xC3\xA0 donner)";
+    msg(m);
+}
+
+static void act_give_bells(uint32_t idx) {
+    if (!game::player()) { msg("Charge ta partie d'abord"); return; }
+    if (!game::g.itemGib || !game::g.mapItemMan) { msg("Fonction d'obtention introuvable"); return; }
+    BellFamily f;
+    {
+        std::lock_guard<std::mutex> lk(s_bellM);
+        if (idx >= s_bells.size()) return;
+        f = s_bells[idx];
+    }
+    int given = 0, had = 0;
+    for (uint32_t id : f.ids) {
+        uint32_t item = 0x40000000u | id;
+        if (game::inv_qty(item) > 0) { ++had; continue; }
+        game::give_item(item, 1);
+        ++given;
+    }
+    elog("Perles %s : %d donnees, %d deja possedees", f.label.c_str(), given, had);
+    msg("Perles \xC2\xAB " + f.label + " \xC2\xBB : " + std::to_string(given) + " donn\xC3\xA9" "e(s)" + (had ? ", " + std::to_string(had) + " d\xC3\xA9j\xC3\xA0 poss\xC3\xA9" "d\xC3\xA9" "e(s)" : ""));
+}
+
 static bool dupable(const game::InvItem& it) {
     if ((it.handle >> 28) != 0x8 || it.id >= 0x10000000) return false;
     if (it.id >= 50000000 && it.id < 54000000) return false;
@@ -522,6 +654,8 @@ static void process_actions() {
         case Act::UnlockGraces: break;
         case Act::UnlockBells: act_bells(); break;
         case Act::GiveStones: act_stones(); break;
+        case Act::GiveBells: act_give_bells(a.second); break;
+        case Act::GiveRemembrances: act_remembrances(); break;
         case Act::DupWeapon: act_dup(a.second); break;
         case Act::RefreshInv: refresh_weapons(); break;
         case Act::SaveCfg: cfg_save(); break;
@@ -1457,6 +1591,7 @@ static DWORD WINAPI tick_thread(void*) {
             tick_weight(pl, st);
             tick_dupe(st);
             tick_builds(t, st);
+            tick_bells(t);
             tick_preview(t, pl, mounted);
             looks::tick(t, pl);
 

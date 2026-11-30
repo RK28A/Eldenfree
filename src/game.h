@@ -84,6 +84,7 @@ size_t fmg_all_count();
 bool fmg_all_text(size_t i, uint32_t id, std::string& out);
 size_t param_row_size(uintptr_t t);
 int inv_qty(uint32_t itemId, int setTo = -1);
+void goods_search(const std::vector<std::wstring>& needles, std::vector<std::pair<uint32_t, std::string>>& out);
 
 struct InvItem { uint32_t handle, id, qty; };
 bool inventory(std::vector<InvItem>& out);

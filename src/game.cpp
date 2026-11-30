@@ -1548,7 +1548,44 @@ int inv_qty(uint32_t itemId, int setTo) {
         if (setTo > 0 && e[2] >= 1 && e[2] <= 9999) wr(a + 8, (uint32_t)setTo);
         return (int)e[2];
     }
+    uintptr_t kh = ptr(P + 0x428);
+    uint32_t klen = rdv<uint32_t>(P + 0x430), kcap = rdv<uint32_t>(P + 0x424);
+    if (!kh || !kcap || kcap > 4096 || klen > kcap) return 0;
+    seen = 0;
+    for (uint32_t i = 0; i < kcap && seen < klen; ++i) {
+        uint32_t e[3];
+        if (!read_raw(kh + (uintptr_t)i * 0x18, e, 12)) return 0;
+        if (e[0] == 0 || e[0] == 0xFFFFFFFF || e[1] == 0xFFFFFFFF) continue;
+        ++seen;
+        if (e[1] == itemId) return (int)e[2];
+    }
     return 0;
+}
+
+void goods_search(const std::vector<std::wstring>& needles, std::vector<std::pair<uint32_t, std::string>>& out) {
+    out.clear();
+    uintptr_t repo = ptr(g.msgRepo);
+    uintptr_t table = repo ? fmg_table(repo) : 0;
+    if (!table) return;
+    std::vector<std::wstring> low;
+    for (auto& n : needles) low.push_back(lower(n));
+    std::unordered_set<uint32_t> seen;
+    for (int idx : {10, 319, 419, 111}) {
+        uintptr_t f = ptr(table + (uintptr_t)idx * 8);
+        if (!f || !fmg_header(f)) continue;
+        fmg_ids(f, [&](uint32_t id) {
+            if (seen.count(id)) return;
+            std::wstring w;
+            if (!fmg_get(f, id, w)) return;
+            std::wstring l = lower(w);
+            for (auto& n : low)
+                if (l.find(n) != std::wstring::npos) {
+                    seen.insert(id);
+                    out.push_back({id, utf8(w)});
+                    return;
+                }
+        });
+    }
 }
 
 bool fmg_text(int fmgIdx, uint32_t id, std::string& out) {
