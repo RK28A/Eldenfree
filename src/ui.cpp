@@ -779,7 +779,7 @@ static void tab_give(const feat::Status& st) {
             if (col) ImGui::SameLine();
             ImGui::PushID((int)i);
             char lab[160];
-            if (fams[i].ids.size() > 1) snprintf(lab, sizeof(lab), "%s  [1-%zu]", fams[i].label.c_str(), fams[i].ids.size());
+            if (fams[i].ids.size() > 1) snprintf(lab, sizeof(lab), "%s  \xC3\x97%zu", fams[i].label.c_str(), fams[i].ids.size());
             else snprintf(lab, sizeof(lab), "%s", fams[i].label.c_str());
             if (!st.player) ImGui::BeginDisabled();
             if (ImGui::Button(lab, ImVec2(w, 0))) feat::post(feat::Act::GiveBells, (uint32_t)i);

@@ -234,6 +234,54 @@ static bool strip_prefix(std::string& s, const char* p) {
     return true;
 }
 
+static std::string family_key(const std::string& name) {
+    std::string s;
+    for (size_t i = 0; i < name.size();) {
+        unsigned char c = (unsigned char)name[i];
+        if (c == 0xC2 && i + 1 < name.size() && (unsigned char)name[i + 1] == 0xA0) { s += ' '; i += 2; continue; }
+        if (c == 0xE2 && i + 2 < name.size() && (unsigned char)name[i + 1] == 0x80 && ((unsigned char)name[i + 2] == 0xAF || (unsigned char)name[i + 2] == 0x89)) { s += ' '; i += 3; continue; }
+        if (c == 0xEF && i + 2 < name.size() && (unsigned char)name[i + 1] == 0xBC) {
+            unsigned char d = (unsigned char)name[i + 2];
+            if (d == 0xBB) { s += '['; i += 3; continue; }
+            if (d == 0xBD) { s += ']'; i += 3; continue; }
+            if (d == 0x88) { s += '('; i += 3; continue; }
+            if (d == 0x89) { s += ')'; i += 3; continue; }
+            if (d >= 0x90 && d <= 0x99) { s += (char)('0' + (d - 0x90)); i += 3; continue; }
+        }
+        if (c == '\n' || c == '\r' || c == '\t') { s += ' '; ++i; continue; }
+        s += (char)c;
+        ++i;
+    }
+    std::string out;
+    for (size_t i = 0; i < s.size();) {
+        if (s[i] == '[' || s[i] == '(') {
+            char close = s[i] == '[' ? ']' : ')';
+            size_t k = i + 1;
+            while (k < s.size() && (isdigit((unsigned char)s[k]) || s[k] == ' ')) ++k;
+            if (k < s.size() && s[k] == close && k > i + 1) { i = k + 1; continue; }
+        }
+        out += s[i];
+        ++i;
+    }
+    while (!out.empty() && (out.back() == ' ' || isdigit((unsigned char)out.back()))) {
+        size_t e = out.size();
+        while (e > 0 && isdigit((unsigned char)out[e - 1])) --e;
+        if (e < out.size() && (e == 0 || out[e - 1] != ' ')) break;
+        out.erase(e);
+        while (!out.empty() && out.back() == ' ') out.pop_back();
+        if (e == out.size() + 0 && (out.empty() || !isdigit((unsigned char)out.back()))) break;
+    }
+    std::string r;
+    bool sp = false;
+    for (char ch : out) {
+        if (ch == ' ') { sp = !r.empty(); continue; }
+        if (sp) r += ' ';
+        sp = false;
+        r += ch;
+    }
+    return r;
+}
+
 static void tick_bells(double t) {
     static double next = 0;
     static int tries = 0;
@@ -274,17 +322,8 @@ static void tick_bells(double t) {
     std::map<std::string, uint32_t> firstId;
     for (auto& f : found) {
         if (!game::param_find(gt[0], (int32_t)f.first)) continue;
-        std::string n = f.second;
-        while (!n.empty() && (n.back() == ' ' || n.back() == '\n' || n.back() == '\r')) n.pop_back();
-        bool numbered = false;
-        if (!n.empty() && n.back() == ']') {
-            size_t b = n.rfind('[');
-            if (b != std::string::npos && b > 0) {
-                n.erase(b);
-                while (!n.empty() && n.back() == ' ') n.pop_back();
-                numbered = true;
-            }
-        }
+        std::string n = family_key(f.second);
+        bool numbered = n != f.second;
         std::string key = n;
         std::string label = n;
         if (strip_prefix(label, "Perle clochette ") || strip_prefix(label, "Perle ")) {
@@ -316,6 +355,7 @@ static void tick_bells(double t) {
     });
     if (out.empty()) return;
     elog("Perles clochettes : %zu objets, %zu familles", found.size(), out.size());
+    for (size_t i = 0; i < found.size() && i < 12; ++i) elog("Perle %u : %s", found[i].first, found[i].second.c_str());
     std::lock_guard<std::mutex> lk(s_bellM);
     s_bells = std::move(out);
 }
