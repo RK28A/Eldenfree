@@ -80,6 +80,7 @@ const std::vector<GameMenu>& game_menus();
 
 struct BellFamily {
     std::string label;
+    bool dlc = false;
     std::vector<uint32_t> ids;
 };
 std::vector<BellFamily> bell_families();

@@ -246,8 +246,30 @@ static void tick_bells(double t) {
     ++tries;
     auto gt = game::param_tables("EQUIP_PARAM_GOODS_ST");
     if (gt.empty()) return;
-    std::vector<std::pair<uint32_t, std::string>> found;
-    game::goods_search({L"clochette", L"bell bearing"}, found);
+    std::vector<std::pair<uint32_t, std::string>> raw, found;
+    game::goods_search({L"perle", L"bell bearing", L"clochette"}, raw);
+    for (auto& f : raw) {
+        std::string n = f.second;
+        bool isBell = n.find("Bell Bearing") != std::string::npos || n.find("lochette") != std::string::npos || strip_prefix(n, "Perle ");
+        if (isBell) found.push_back(f);
+    }
+    if (found.size() < 5) {
+        found.clear();
+        for (uint32_t base : {0u, 2000000u})
+            for (uint32_t id = base + 8900; id <= base + 8999; ++id) {
+                if (!game::param_find(gt[0], (int32_t)id)) continue;
+                std::wstring w;
+                std::string name = "Perle #" + std::to_string(id);
+                if (game::goods_name(id, w) && !w.empty()) {
+                    int n8 = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), nullptr, 0, nullptr, nullptr);
+                    std::string u(n8, 0);
+                    WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), u.data(), n8, nullptr, nullptr);
+                    name = u;
+                }
+                found.push_back({id, name});
+            }
+    }
+    elog("Perles : %zu noms candidats, %zu retenus", raw.size(), found.size());
     std::map<std::string, BellFamily> fam;
     std::map<std::string, uint32_t> firstId;
     for (auto& f : found) {
@@ -265,8 +287,10 @@ static void tick_bells(double t) {
         }
         std::string key = n;
         std::string label = n;
-        if (strip_prefix(label, "Perle clochette ")) {
-            if (!strip_prefix(label, "de ") && !strip_prefix(label, "du ") && !strip_prefix(label, "des ") && !strip_prefix(label, "d'")) strip_prefix(label, "d\xE2\x80\x99");
+        if (strip_prefix(label, "Perle clochette ") || strip_prefix(label, "Perle ")) {
+            if (!strip_prefix(label, "de la ") && !strip_prefix(label, "de l'") && !strip_prefix(label, "de l\xE2\x80\x99") && !strip_prefix(label, "de ") && !strip_prefix(label, "du ") && !strip_prefix(label, "des ") &&
+                !strip_prefix(label, "d'"))
+                strip_prefix(label, "d\xE2\x80\x99");
         } else {
             size_t p = label.find(" Bell Bearing");
             if (p != std::string::npos) label.erase(p);
@@ -276,6 +300,7 @@ static void tick_bells(double t) {
         auto& bf = fam[key];
         bf.label = label;
         bf.ids.push_back(f.first);
+        if (f.first >= 2000000) bf.dlc = true;
         if (!firstId.count(key) || f.first < firstId[key]) firstId[key] = f.first;
         (void)numbered;
     }
@@ -285,6 +310,7 @@ static void tick_bells(double t) {
         out.push_back(kv.second);
     }
     std::sort(out.begin(), out.end(), [](const BellFamily& a, const BellFamily& b) {
+        if (a.dlc != b.dlc) return !a.dlc;
         if ((a.ids.size() > 1) != (b.ids.size() > 1)) return a.ids.size() > 1;
         return a.ids[0] < b.ids[0];
     });
@@ -294,7 +320,7 @@ static void tick_bells(double t) {
     s_bells = std::move(out);
 }
 
-static void act_remembrances() {
+static void act_remembrances(bool dlc) {
     if (!game::player()) { msg("Charge ta partie d'abord"); return; }
     auto gt = game::param_tables("EQUIP_PARAM_GOODS_ST");
     if (gt.empty()) { msg("Souvenirs : param\xC3\xA8tres pas encore charg\xC3\xA9s"); return; }
@@ -306,7 +332,7 @@ static void act_remembrances() {
         std::string n = f.second;
         if (!(strip_prefix(n, "Souvenir ") || strip_prefix(n, "Remembrance "))) continue;
         uintptr_t row = game::param_find(gt[0], (int32_t)f.first);
-        if (!row) continue;
+        if (!row || (f.first >= 2000000) != dlc) continue;
         ++types;
         int maxNum = mem::rdv<int16_t>(row + 0x3A);
         int target = (maxNum > 0 && maxNum < 99) ? maxNum : 99;
@@ -324,7 +350,7 @@ static void act_remembrances() {
     }
     elog("Souvenirs : %d types, %d completes, %d deja au max, %d echec", types, done, full, failed);
     if (!types) { msg("Souvenirs de boss introuvables dans les textes du jeu"); return; }
-    std::string m = "Souvenirs de boss au maximum : " + std::to_string(done + full) + "/" + std::to_string(types) + " types";
+    std::string m = std::string(dlc ? "Souvenirs du DLC" : "Souvenirs du jeu de base") + " au maximum : " + std::to_string(done + full) + "/" + std::to_string(types) + " types";
     if (failed) m += " (" + std::to_string(failed) + " impossible(s) \xC3\xA0 donner)";
     msg(m);
 }
@@ -655,7 +681,7 @@ static void process_actions() {
         case Act::UnlockBells: act_bells(); break;
         case Act::GiveStones: act_stones(); break;
         case Act::GiveBells: act_give_bells(a.second); break;
-        case Act::GiveRemembrances: act_remembrances(); break;
+        case Act::GiveRemembrances: act_remembrances(a.second != 0); break;
         case Act::DupWeapon: act_dup(a.second); break;
         case Act::RefreshInv: refresh_weapons(); break;
         case Act::SaveCfg: cfg_save(); break;

@@ -734,7 +734,12 @@ static void tab_give(const feat::Status& st) {
     card_end();
 
     card_begin("grem", "Souvenirs de boss", "Met chaque souvenir de boss \xC3\xA0 99 (ou au maximum autoris\xC3\xA9 par le jeu s'il est plus bas).");
-    if (primary("Tous les souvenirs de boss \xC3\xA0 99", st.player)) feat::post(feat::Act::GiveRemembrances);
+    {
+        float hw = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+        if (primary("Souvenirs du jeu de base \xC3\xA0 99", st.player, hw)) feat::post(feat::Act::GiveRemembrances, 0);
+        ImGui::SameLine();
+        if (primary("Souvenirs du DLC \xC3\xA0 99", st.player, hw)) feat::post(feat::Act::GiveRemembrances, 1);
+    }
     card_end();
 
     auto fams = feat::bell_families();
@@ -753,24 +758,36 @@ static void tab_give(const feat::Status& st) {
     std::string bf = bfilter;
     for (auto& ch : bf) ch = (char)tolower((unsigned char)ch);
     float w = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-    int col = 0, shown = 0;
-    for (size_t i = 0; i < fams.size(); ++i) {
-        if (!bf.empty()) {
-            std::string n = fams[i].label;
-            for (auto& ch : n) ch = (char)tolower((unsigned char)ch);
-            if (n.find(bf) == std::string::npos) continue;
+    int shown = 0;
+    for (int pass = 0; pass < 2; ++pass) {
+        int col = 0;
+        bool header = false;
+        for (size_t i = 0; i < fams.size(); ++i) {
+            if (fams[i].dlc != (pass == 1)) continue;
+            if (!bf.empty()) {
+                std::string n = fams[i].label;
+                for (auto& ch : n) ch = (char)tolower((unsigned char)ch);
+                if (n.find(bf) == std::string::npos) continue;
+            }
+            if (!header) {
+                header = true;
+                ImGui::Dummy(ImVec2(0, 4));
+                ImGui::PushStyleColor(ImGuiCol_Text, C_GOLD_HI);
+                ImGui::TextUnformatted(pass ? "DLC  \xC2\xB7  Shadow of the Erdtree" : "Jeu de base");
+                ImGui::PopStyleColor();
+            }
+            if (col) ImGui::SameLine();
+            ImGui::PushID((int)i);
+            char lab[160];
+            if (fams[i].ids.size() > 1) snprintf(lab, sizeof(lab), "%s  [1-%zu]", fams[i].label.c_str(), fams[i].ids.size());
+            else snprintf(lab, sizeof(lab), "%s", fams[i].label.c_str());
+            if (!st.player) ImGui::BeginDisabled();
+            if (ImGui::Button(lab, ImVec2(w, 0))) feat::post(feat::Act::GiveBells, (uint32_t)i);
+            if (!st.player) ImGui::EndDisabled();
+            ImGui::PopID();
+            col ^= 1;
+            ++shown;
         }
-        if (col) ImGui::SameLine();
-        ImGui::PushID((int)i);
-        char lab[160];
-        if (fams[i].ids.size() > 1) snprintf(lab, sizeof(lab), "%s  [1-%zu]", fams[i].label.c_str(), fams[i].ids.size());
-        else snprintf(lab, sizeof(lab), "%s", fams[i].label.c_str());
-        if (!st.player) ImGui::BeginDisabled();
-        if (ImGui::Button(lab, ImVec2(w, 0))) feat::post(feat::Act::GiveBells, (uint32_t)i);
-        if (!st.player) ImGui::EndDisabled();
-        ImGui::PopID();
-        col ^= 1;
-        ++shown;
     }
     if (!fams.empty() && !shown) hint("Aucune famille ne correspond \xC3\xA0 la recherche.");
     card_end();
