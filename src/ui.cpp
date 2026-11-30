@@ -160,6 +160,16 @@ static void hint(const char* text) {
     ImGui::PopFont();
 }
 
+static bool text_field(const char* id, const char* hintText, char* buf, size_t n) {
+    bool pad = overlay::pad_mode();
+    if (pad) ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+    bool r = ImGui::InputTextWithHint(id, hintText, buf, n);
+    if (pad) ImGui::PopItemFlag();
+    return r;
+}
+
+static bool popup_open() { return ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel); }
+
 static bool card_begin(const char* id, const char* title, const char* sub = nullptr) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16, 14));
     bool open = ImGui::BeginChild(id, ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
@@ -307,7 +317,7 @@ static void tab_weapons(const feat::Status& st) {
     card_begin("dupinfo", "Duplication d'armes", "Seulement les armes pr\xC3\xA9sentes dans ton inventaire, 3 exemplaires maximum par arme (m\xC3\xAAme niveau, m\xC3\xAAme affinit\xC3\xA9).");
     if (!st.itemGib) pill("Fonction d'obtention introuvable", C_BAD);
     ImGui::PushItemWidth(-110);
-    ImGui::InputTextWithHint("##f", "Rechercher une arme\xE2\x80\xA6", g_filter, sizeof(g_filter));
+    text_field("##f", "Rechercher une arme\xE2\x80\xA6", g_filter, sizeof(g_filter));
     ImGui::PopItemWidth();
     ImGui::SameLine();
     if (ImGui::Button("Actualiser", ImVec2(-1, 0))) feat::post(feat::Act::RefreshInv);
@@ -320,14 +330,12 @@ static void tab_weapons(const feat::Status& st) {
     }
     std::string f = g_filter;
     for (auto& ch : f) ch = (char)tolower((unsigned char)ch);
-    ImGuiTableFlags tf = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY | ImGuiTableFlags_PadOuterX;
-    if (ImGui::BeginTable("weps", 3, tf, ImVec2(0, ImGui::GetContentRegionAvail().y - 4))) {
-        ImGui::TableSetupScrollFreeze(0, 1);
+    ImGuiTableFlags tf = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_PadOuterX;
+    if (ImGui::BeginTable("weps", 3, tf)) {
         ImGui::TableSetupColumn("Arme", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Exemplaires", ImGuiTableColumnFlags_WidthFixed, 110);
         ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 110);
         ImGui::TableHeadersRow();
-        rs_scroll();
         for (auto& r : rows) {
             if (!f.empty()) {
                 std::string n = r.name;
@@ -406,7 +414,7 @@ static void tab_builds(const feat::Status& st) {
     card_begin("bsave", "Enregistrer", "Sauvegarde tes stats, ton armure (casque, plastron, gants, jambi\xC3\xA8res) et tes sorts m\xC3\xA9moris\xC3\xA9s.");
     right_pill(st.buildsReady ? "Pr\xC3\xAAt" : "Fonctions du jeu introuvables", st.buildsReady ? C_OK : C_BAD);
     ImGui::PushItemWidth(-1);
-    ImGui::InputTextWithHint("##bn", "Nom du build (optionnel)", name, sizeof(name));
+    text_field("##bn", "Nom du build (optionnel)", name, sizeof(name));
     ImGui::PopItemWidth();
     if (primary("Enregistrer le build actuel", st.player)) {
         feat::build_save(name, -1);
@@ -496,7 +504,7 @@ static void tab_cosmetic(const feat::Status& st) {
             ImGui::TextUnformatted("Ensembles complets");
             ImGui::PopFont();
             ImGui::PushItemWidth(-1);
-            ImGui::InputTextWithHint("##sf", "Rechercher un ensemble\xE2\x80\xA6", sfilter, sizeof(sfilter));
+            text_field("##sf", "Rechercher un ensemble\xE2\x80\xA6", sfilter, sizeof(sfilter));
             ImGui::PopItemWidth();
             ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.f, 0.5f));
             if (ImGui::Selectable("Tout remettre en r\xC3\xA9" "el", false, 0, ImVec2(0, 38))) {
@@ -505,7 +513,8 @@ static void tab_cosmetic(const feat::Status& st) {
                 ImGui::CloseCurrentPopup();
             }
             ImGui::Separator();
-            ImGui::BeginChild("slist", ImVec2(0, 0));
+            ImGui::BeginChild("slist", ImVec2(0, 0), ImGuiChildFlags_NavFlattened);
+            rs_scroll();
             std::string f = sfilter;
             for (auto& ch : f) ch = (char)tolower((unsigned char)ch);
             auto& fs = looks::full_sets();
@@ -551,7 +560,7 @@ static void tab_cosmetic(const feat::Status& st) {
     card_begin("lsave", "Enregistrer la tenue", "Garde l'apparence actuelle sous un nom.");
     static char name[48] = "";
     ImGui::PushItemWidth(-1);
-    ImGui::InputTextWithHint("##ln", "Nom de la tenue (optionnel)", name, sizeof(name));
+    text_field("##ln", "Nom de la tenue (optionnel)", name, sizeof(name));
     ImGui::PopItemWidth();
     if (primary("Enregistrer", true)) {
         looks::add_set(name);
@@ -596,7 +605,7 @@ static void tab_cosmetic(const feat::Status& st) {
             ImGui::TextUnformatted(look_label(cat).substr(0, look_label(cat).find('\n')).c_str());
             ImGui::PopFont();
             ImGui::PushItemWidth(-1);
-            ImGui::InputTextWithHint("##pf", "Rechercher une pi\xC3\xA8" "ce\xE2\x80\xA6", filter, sizeof(filter));
+            text_field("##pf", "Rechercher une pi\xC3\xA8" "ce\xE2\x80\xA6", filter, sizeof(filter));
             ImGui::PopItemWidth();
             auto choose = [&](uint32_t id) {
                 g_cfg.look[cat] = id;
@@ -609,7 +618,8 @@ static void tab_cosmetic(const feat::Status& st) {
             if (ImGui::Selectable("R\xC3\xA9" "el (pas de changement)", g_cfg.look[cat] == 0, 0, rowSz)) choose(0);
             if (ImGui::Selectable("Invisible", g_cfg.look[cat] == bare[cat], 0, rowSz)) choose(bare[cat]);
             ImGui::Separator();
-            ImGui::BeginChild("plist", ImVec2(0, 0));
+            ImGui::BeginChild("plist", ImVec2(0, 0), ImGuiChildFlags_NavFlattened);
+            rs_scroll();
             if (!looks::catalog_ready()) {
                 std::string stx = "Liste pas encore pr\xC3\xAAte : " + looks::status_text();
                 hint(stx.c_str());
@@ -843,6 +853,7 @@ static void tab_diag(const feat::Status& st) {
     hint("Journal (EldenFree.log dans %LOCALAPPDATA%\\EldenFree) :");
     ImGui::PushFont(g_small);
     ImGui::BeginChild("logtail", ImVec2(0, 0), ImGuiChildFlags_Borders);
+    rs_scroll();
     for (auto& l : log_tail()) ImGui::TextWrapped("%s", l.c_str());
     if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 4) ImGui::SetScrollHereY(1.f);
     ImGui::EndChild();
@@ -941,7 +952,7 @@ void draw() {
     ImGui::TextColored(C_DIM, EF_VERSION);
     inline_right_pill(st.player ? "En jeu" : st.core ? "En attente de la partie" : "Initialisation", st.player ? C_OK : C_WARN);
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 8);
-    hint("F10 ou maintenir Menu (manette) pour ouvrir/fermer  \xC2\xB7  LB/RB : onglets  \xC2\xB7  A : valider  \xC2\xB7  B : fermer");
+    hint("F10 ou maintenir Menu (manette) pour ouvrir/fermer  \xC2\xB7  LB/RB : onglets  \xC2\xB7  A : valider  \xC2\xB7  B : retour / fermer  \xC2\xB7  curseurs : A puis gauche/droite, B pour finir  \xC2\xB7  stick droit : d\xC3\xA9" "filer");
     ImVec2 lp = ImGui::GetCursorScreenPos();
     dl->AddLine(ImVec2(lp.x, lp.y), ImVec2(lp.x + ImGui::GetContentRegionAvail().x, lp.y), ImGui::GetColorU32(C_GOLD_LO), 1.f);
     ImGui::Dummy(ImVec2(0, 4));
@@ -950,11 +961,15 @@ void draw() {
     ImGui::BeginChild("body", ImVec2(0, -footer), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
     static int curTab = 0, wantTab = -1;
     const int tabCount = 11;
-    if (!ImGui::IsKeyDown(ImGuiKey_GamepadBack)) {
+    static bool popupPrev = false;
+    bool popupNow = popup_open();
+    bool anyPopup = popupNow || popupPrev;
+    popupPrev = popupNow;
+    if (!ImGui::IsKeyDown(ImGuiKey_GamepadBack) && !anyPopup && !ImGui::IsAnyItemActive()) {
         if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false)) wantTab = (curTab + tabCount - 1) % tabCount;
         if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)) wantTab = (curTab + 1) % tabCount;
     }
-    if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) && !ImGui::IsAnyItemActive()) {
+    if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) && !ImGui::IsAnyItemActive() && !anyPopup) {
         feat::g_menuOpen = false;
         if (!feat::g_fromGameMenu) overlay::block_inputs_until_release();
     }
@@ -967,7 +982,7 @@ void draw() {
                 curTab = me;
                 ImGui::Dummy(ImVec2(0, 4));
                 ImGui::BeginChild("scroll", ImVec2(0, 0), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
-                if (me != 3) rs_scroll();
+                rs_scroll();
                 fn(st);
                 ImGui::EndChild();
                 ImGui::EndTabItem();
