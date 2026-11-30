@@ -1050,11 +1050,12 @@ static void tick_cast(uintptr_t pl, Status& st) {
             std::string n = (rw && rw < 0x10000000) ? game::weapon_name(rw) : "";
             for (auto& ch : n) ch = (char)tolower((unsigned char)ch);
             rallyR = n.find("tendard du commandant") != std::string::npos || n.find("commander's standard") != std::string::npos;
+            elog("Arme droite : %u %s%s", rw, n.c_str(), rallyR ? " (competence de buff)" : "");
         }
     }
     int cR = rallyR ? 1 : gem_class(gR), cL = gem_class(gL);
     int byGem = -1;
-    if (cR == 1 && cL != 0) byGem = 1;
+    if (rallyR || (cR == 1 && cL != 0)) byGem = 1;
     else if (cR == 0 && cL != 1) byGem = 0;
     int q[10];
     int qn = game::anim_queue(pl, q);
@@ -1065,9 +1066,23 @@ static void tick_cast(uintptr_t pl, Status& st) {
         if (pre >= 400 && pre < 500) spellAnim = true;
         if (q[i] % 1000000 == 50210) physick = true;
         if (q[i] % 1000000 >= 50000 && q[i] % 1000000 < 60000) itemAnim = true;
-        if (pre >= 600 && pre < 900 && !is_flail_spin(q[i])) aowAnim = q[i];
+        if (pre >= 600 && pre < 1000 && !is_flail_spin(q[i])) aowAnim = q[i];
     }
     bool aroma = itemAnim && mem::rdv<uint32_t>(pl + 0x160, 0) == (0x40000000u | 3550u);
+    {
+        static uint32_t lastFp = 0;
+        static double lastDump = -10;
+        uintptr_t P3 = game::pgd();
+        uint32_t fp = P3 ? mem::rdv<uint32_t>(P3 + g_cfg.offPgdFp) : 0;
+        if (rallyR && lastFp && fp < lastFp && t - lastDump > 1.5) {
+            lastDump = t;
+            char buf[200];
+            int o = 0;
+            for (int i = 0; i < qn; ++i) o += snprintf(buf + o, sizeof(buf) - o, " %d", q[i]);
+            elog("Etendard : PC -%u, animations :%s", lastFp - fp, qn ? buf : " aucune");
+        }
+        lastFp = fp;
+    }
     bool certified = aowAnim == 733040000;
     if (aowAnim > 0 && aowAnim != s_animCur) {
         s_animCur = aowAnim;

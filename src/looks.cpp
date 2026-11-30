@@ -377,7 +377,7 @@ static void write_vfx(int k, uint32_t protBase) {
     for (int o = 0; o < 24; o += 4) memcpy(v.data() + o, &none, 4);
     memcpy(v.data() + s_tpOff, &tp, 4);
     if (k == 0) v[0x2E] &= 0x7F;
-    v[0x2F] &= 0x7F;
+    v[0x2F] = (uint8_t)((v[0x2F] & 0x7F) | 0x20);
     mem::write_raw(s_vfxRow[k], v.data(), s_vfxSize);
 }
 
@@ -431,20 +431,14 @@ void tick(double t, uintptr_t pl) {
     if (pl != s_lastPl) {
         s_lastPl = pl;
         s_applied[0] = s_applied[1] = false;
-        s_reapplyAt = t + 2.0;
-        s_forceAt[0] = t + 3.0;
-        s_forceAt[1] = 0;
+        s_reapplyAt = t + 0.1;
+        s_forceAt[0] = s_forceAt[1] = 0;
     }
     {
         int hp = 1, mhp = 1;
         game::chr_hp(pl, hp, mhp);
         if (hp <= 0) s_dead = true;
-        else if (s_dead) {
-            s_dead = false;
-            s_forceAt[0] = t + 1.5;
-            s_forceAt[1] = t + 5.0;
-            elog("Cosmetique : reapparition, apparence remise");
-        }
+        else if (s_dead) s_dead = false;
         if (s_refreshReq.exchange(false)) s_forceAt[0] = t;
         for (double& f : s_forceAt)
             if (f != 0 && t >= f && !s_dead) {
@@ -489,7 +483,7 @@ void tick(double t, uintptr_t pl) {
         return;
     }
     if (!any || t < s_reapplyAt || t < s_checkAt) return;
-    s_checkAt = t + 0.5;
+    s_checkAt = t + 0.05;
     bool need[2] = {eff[0] != 0, body};
     for (int k = 0; k < 2; ++k) {
         if (!need[k]) continue;
