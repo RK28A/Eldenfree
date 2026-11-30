@@ -738,40 +738,42 @@ static void tab_give(const feat::Status& st) {
     card_end();
 
     auto fams = feat::bell_families();
-    card_begin("gbells", "Perles clochettes par famille", "Donne les perles d'une famille (celles que tu n'as pas d\xC3\xA9j\xC3\xA0). Il reste \xC3\xA0 les remettre aux S\xC5\x93urs jumelles \xC3\xA0 la Table ronde pour d\xC3\xA9" "bloquer la vente.");
+    char title[64];
+    snprintf(title, sizeof(title), "Perles clochettes (%zu familles)", fams.size());
+    card_begin("gbells", title, "Donne les perles d'une famille (celles que tu n'as pas d\xC3\xA9j\xC3\xA0). Il reste \xC3\xA0 les remettre aux S\xC5\x93urs jumelles \xC3\xA0 la Table ronde pour d\xC3\xA9" "bloquer la vente.");
     if (fams.empty()) hint(st.player ? "Liste des perles en cours de chargement\xE2\x80\xA6" : "Charge ta partie pour voir les perles.");
+    static char bfilter[48] = "";
+    if (fams.size() > 10) {
+        ImGui::PushItemWidth(-1);
+        text_field("##bf", "Rechercher une famille de perles\xE2\x80\xA6", bfilter, sizeof(bfilter));
+        ImGui::PopItemWidth();
+    } else {
+        bfilter[0] = 0;
+    }
+    std::string bf = bfilter;
+    for (auto& ch : bf) ch = (char)tolower((unsigned char)ch);
     float w = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-    int col = 0;
-    bool anySingle = false;
+    int col = 0, shown = 0;
     for (size_t i = 0; i < fams.size(); ++i) {
-        if (fams[i].ids.size() < 2) { anySingle = true; continue; }
+        if (!bf.empty()) {
+            std::string n = fams[i].label;
+            for (auto& ch : n) ch = (char)tolower((unsigned char)ch);
+            if (n.find(bf) == std::string::npos) continue;
+        }
         if (col) ImGui::SameLine();
         ImGui::PushID((int)i);
         char lab[160];
-        snprintf(lab, sizeof(lab), "%s  [1-%zu]", fams[i].label.c_str(), fams[i].ids.size());
+        if (fams[i].ids.size() > 1) snprintf(lab, sizeof(lab), "%s  [1-%zu]", fams[i].label.c_str(), fams[i].ids.size());
+        else snprintf(lab, sizeof(lab), "%s", fams[i].label.c_str());
         if (!st.player) ImGui::BeginDisabled();
         if (ImGui::Button(lab, ImVec2(w, 0))) feat::post(feat::Act::GiveBells, (uint32_t)i);
         if (!st.player) ImGui::EndDisabled();
         ImGui::PopID();
         col ^= 1;
+        ++shown;
     }
+    if (!fams.empty() && !shown) hint("Aucune famille ne correspond \xC3\xA0 la recherche.");
     card_end();
-
-    if (anySingle) {
-        card_begin("gbells1", "Perles de marchands et de PNJ", "Une perle par bouton.");
-        col = 0;
-        for (size_t i = 0; i < fams.size(); ++i) {
-            if (fams[i].ids.size() >= 2) continue;
-            if (col) ImGui::SameLine();
-            ImGui::PushID((int)i);
-            if (!st.player) ImGui::BeginDisabled();
-            if (ImGui::Button(fams[i].label.c_str(), ImVec2(w, 0))) feat::post(feat::Act::GiveBells, (uint32_t)i);
-            if (!st.player) ImGui::EndDisabled();
-            ImGui::PopID();
-            col ^= 1;
-        }
-        card_end();
-    }
 }
 
 static void tab_plus(const feat::Status& st) {
