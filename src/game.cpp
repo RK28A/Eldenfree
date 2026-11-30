@@ -430,7 +430,7 @@ static CodePatch s_patches[P_COUNT] = {
     {"MapInCombat1", "E8 ?? ?? ?? ?? 84 C0 75 ?? 38 83 ?? ?? ?? ?? 75 ?? 83 E6 FE", 0, {0x48, 0x31, 0xC0, 0x90, 0x90}, false, 0, 0, {}, 0, false, false},
     {"MapInCombat2", "74 ?? C7 45 ?? ?? ?? ?? ?? C7 45 ?? ?? ?? ?? ?? C7 45 ?? ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 89 45 ?? 48 8D 4D ?? E8 ?? ?? ?? ?? E9 ?? ?? ?? ?? 48 83 BF", 0, {0xEB}, false, 0, 0, {}, 0, false, false},
     {"RideAnywhere", "48 8B 40 68 80 78 36 00 0F 95 C0", 0, {0x48, 0x8B, 0x40, 0x68, 0xC6, 0x40, 0x36, 0x00, 0x80, 0x78, 0x36, 0x00}, true, 0, 0, {}, 0, false, false},
-    {"HorseJump1", "0F B6 81 ?? ?? ?? ?? 88 87 ?? ?? ?? ?? 48 8B 83 ?? ?? ?? ?? 48 8B 48 ?? 80 B9", 0, {0xB0, 0x01, 0x90, 0x90, 0x90, 0x90, 0x90}, false, 0, 0, {}, 0, false, false},
+    {"HorseJump1", "0F B6 81 ?? ?? ?? ?? 88 87 ?? ?? ?? ?? 48 8B 83 ?? ?? ?? ?? 48 8B 48 ?? 80 B9", 0, {}, true, 1, 0, {}, 0, false, false},
     {"HorseJump2", "88 87 ?? ?? ?? ?? 48 8B 83 ?? ?? ?? ?? 48 8B 48 ?? E8 ?? ?? ?? ?? 88 87", 0, {}, true, 1, 0, {}, 0, false, false},
     {"HorseAirJump", "E8 ?? ?? ?? ?? 88 87 ?? ?? ?? ?? 48 8B 83 ?? ?? ?? ?? 48 8B 48 ?? E8 ?? ?? ?? ?? 48 8B CF 88 87", 5, {}, true, 0, 0, {}, 0, false, false},
     {"RideSpecial", "80 79 36 00 0F 95 C0 48 83 C4 28 C3", 4, {0x30, 0xC0, 0x90}, false, 0, 0, {}, 0, false, false},
@@ -522,14 +522,14 @@ bool patch_set(int id, bool on) {
     if (p.on == on) return true;
     if (on) {
         if (p.cave) {
-            const size_t n = p.bytes.empty() ? 6 : 8;
+            int pidx = (int)(&p - s_patches);
+            const size_t n = pidx == P_HJUMP1 ? 7 : (p.bytes.empty() ? 6 : 8);
             p.orig.resize(n);
             memcpy(p.orig.data(), (void*)p.addr, n);
             if (!p.caveMem) p.caveMem = alloc_near(p.addr);
             if (!p.caveMem) return false;
             uint8_t c[64];
             size_t k = 0;
-            int pidx = (int)(&p - s_patches);
             auto rel_slot = [&]() {
                 int32_t rel = (int32_t)((p.caveMem + 0x100) - (p.caveMem + k + 4));
                 memcpy(c + k, &rel, 4);
@@ -542,6 +542,16 @@ bool patch_set(int id, bool on) {
                 rel_slot();
                 memcpy(c + k, p.bytes.data() + 4, 8);
                 k += 8;
+            } else if (pidx == P_HJUMP1) {
+                memcpy(c + k, p.orig.data(), n);
+                k += n;
+                c[k++] = 0x0A; c[k++] = 0x05;
+                rel_slot();
+            } else if (pidx == P_HJUMP2) {
+                c[k++] = 0x0A; c[k++] = 0x05;
+                rel_slot();
+                memcpy(c + k, p.orig.data(), n);
+                k += n;
             } else if (pidx == P_HFALL) {
                 static const uint8_t want[6] = {0x88, 0x87, 0x36, 0x01, 0x00, 0x00};
                 if (memcmp(p.orig.data(), want, 6) != 0) {

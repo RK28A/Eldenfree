@@ -1017,6 +1017,8 @@ static int gem_class(uint32_t gem) {
     return 0;
 }
 
+static std::unordered_set<int> s_aowSnap;
+
 static void tick_cast(uintptr_t pl, Status& st) {
     if (!s_castLoaded) {
         s_castLoaded = true;
@@ -1037,20 +1039,35 @@ static void tick_cast(uintptr_t pl, Status& st) {
     }
     st.gemR = gR;
     st.gemL = gL;
-    int cR = gem_class(gR), cL = gem_class(gL);
+    static bool rallyR = false;
+    static uint32_t rwSeen = 0xFFFFFFFF;
+    if (uintptr_t P2 = game::pgd()) {
+        int slot = mem::rdv<int32_t>(P2 + 0x32C, 0);
+        if (slot < 0 || slot > 2) slot = 0;
+        uint32_t rw = mem::rdv<uint32_t>(P2 + 0x5FC + slot * 8, 0);
+        if (rw != rwSeen && game::names_ready()) {
+            rwSeen = rw;
+            std::string n = (rw && rw < 0x10000000) ? game::weapon_name(rw) : "";
+            for (auto& ch : n) ch = (char)tolower((unsigned char)ch);
+            rallyR = n.find("tendard du commandant") != std::string::npos || n.find("commander's standard") != std::string::npos;
+        }
+    }
+    int cR = rallyR ? 1 : gem_class(gR), cL = gem_class(gL);
     int byGem = -1;
     if (cR == 1 && cL != 0) byGem = 1;
     else if (cR == 0 && cL != 1) byGem = 0;
     int q[10];
     int qn = game::anim_queue(pl, q);
-    bool spellAnim = false, physick = false;
+    bool spellAnim = false, physick = false, itemAnim = false;
     int aowAnim = -1;
     for (int i = 0; i < qn; ++i) {
         int pre = q[i] / 1000000;
         if (pre >= 400 && pre < 500) spellAnim = true;
         if (q[i] % 1000000 == 50210) physick = true;
+        if (q[i] % 1000000 >= 50000 && q[i] % 1000000 < 60000) itemAnim = true;
         if (pre >= 600 && pre < 900 && !is_flail_spin(q[i])) aowAnim = q[i];
     }
+    bool aroma = itemAnim && mem::rdv<uint32_t>(pl + 0x160, 0) == (0x40000000u | 3550u);
     bool certified = aowAnim == 733040000;
     if (aowAnim > 0 && aowAnim != s_animCur) {
         s_animCur = aowAnim;
@@ -1059,6 +1076,10 @@ static void tick_cast(uintptr_t pl, Status& st) {
             s_aowPendT = t;
             s_aowMaxDisp = 0;
             game::chr_pos(pl, s_aowPos);
+            std::vector<game::SpFx> snap;
+            game::speffects2(pl, snap);
+            s_aowSnap.clear();
+            for (auto& e : snap) s_aowSnap.insert(e.id);
         }
     }
     if (aowAnim > 0) s_animCurT = t;
@@ -1080,7 +1101,7 @@ static void tick_cast(uintptr_t pl, Status& st) {
                 if (e.a < 0.f || e.b < 0.f) continue;
                 float lo = std::min(e.a, e.b), hi = std::max(e.a, e.b);
                 if (hi < 5.f || hi > 900.f) continue;
-                if (hi - lo <= win || lo <= win) fresh.push_back(e.id);
+                if (hi - lo <= win || lo <= win || !s_aowSnap.count(e.id)) fresh.push_back(e.id);
             }
         bool same = false;
         for (int id : s_aowCand[s_aowPend])
@@ -1099,7 +1120,7 @@ static void tick_cast(uintptr_t pl, Status& st) {
         s_aowPend = -1;
     }
     bool aowBuffNow = aowAnim > 0 && (certified || byGem == 1 || (byGem < 0 && s_aowBuff.count(aowAnim)));
-    bool want = g_cfg.fastCast && ((spellAnim && selected_spell_is_buff()) || aowBuffNow || physick);
+    bool want = g_cfg.fastCast && ((spellAnim && selected_spell_is_buff()) || aowBuffNow || physick || aroma);
     if (want) {
         game::set_anim_speed(pl, std::clamp(g_cfg.castSpeed, 1.f, 10.f));
         s_castActive = true;
@@ -1345,9 +1366,36 @@ static bool torrent_airborne(uintptr_t ph) {
     return ph && (mem::rdv<uint8_t>(ph + 0x1D1) == 0 || mem::rdv<uint8_t>(ph + 0x1D2) != 0 || mem::rdv<uint8_t>(ph + 0x1D0) != 0);
 }
 
+static bool s_spring = false;
+static double s_springGroundT = 0, s_boostEndT = -10;
+
 static void tick_fallvel(double t, uintptr_t tor, bool mounted, Status& st) {
     st.fallVelLearned = true;
-    if (!g_cfg.torrentInfJump || !mounted || !tor) return;
+    uintptr_t ph0 = (mounted && tor) ? game::chr_module(tor, g_cfg.offPhysMod) : 0;
+    if (!ph0) {
+        s_spring = false;
+        s_springGroundT = 0;
+    } else {
+        float v0 = mem::rdv<float>(ph0 + 0x124, 0.f);
+        bool grounded = mem::rdv<uint8_t>(ph0 + 0x1D1) != 0;
+        if (!s_spring && v0 > 15.f && t - s_boostEndT > 0.6) {
+            s_spring = true;
+            s_springGroundT = 0;
+            elog("Torrent : courant ascendant detecte (%.1f m/s), saut infini suspendu jusqu'a l'atterrissage", v0);
+        }
+        if (s_spring) {
+            if (grounded && v0 < 1.f) {
+                if (s_springGroundT == 0) s_springGroundT = t;
+                else if (t - s_springGroundT > 0.3) s_spring = false;
+            } else {
+                s_springGroundT = 0;
+            }
+        }
+    }
+    bool force = g_cfg.torrentInfJump && !s_spring;
+    game::patch_flag(game::P_HJUMP1, force);
+    game::patch_flag(game::P_HJUMP2, force);
+    if (!g_cfg.torrentInfJump || !mounted || !tor || s_spring) return;
     uintptr_t ph = game::chr_module(tor, g_cfg.offPhysMod);
     bool airborne = ph && mem::rdv<uint8_t>(ph + 0x1D1) == 0;
     bool press = s_jumpPress;
@@ -1371,10 +1419,11 @@ static void tick_fallvel(double t, uintptr_t tor, bool mounted, Status& st) {
     if (t < s_vPeakUntil) {
         s_vPeakCur = std::max(s_vPeakCur, v);
     } else if (s_vPeakCur > 4.f) {
-        s_vPeak = std::clamp(s_vPeakCur, 6.f, 20.f);
+        s_vPeak = std::clamp(s_vPeakCur, 6.f, 12.f);
         s_vPeakCur = 0.f;
     }
     if (t < s_vBoostUntil) {
+        s_boostEndT = t;
         if (v < s_vPeak) {
             mem::wr(ph + 0x124, s_vPeak);
             mem::wr(ph + 0x134, s_vPeak);
@@ -1394,7 +1443,7 @@ static float s_jhLastY = 0;
 
 static void tick_jumpheight(uintptr_t tor, bool mounted) {
     float mult = std::clamp(g_cfg.jumpHeight, 1.f, 10.f);
-    if (!g_cfg.jumpHeightOn || mult <= 1.001f || !mounted || !tor || s_fly) { s_jhHave = false; return; }
+    if (!g_cfg.jumpHeightOn || mult <= 1.001f || !mounted || !tor || s_fly || s_spring) { s_jhHave = false; return; }
     uintptr_t ph = game::chr_module(tor, g_cfg.offPhysMod);
     float p[3];
     if (!ph || !game::chr_pos(tor, p)) { s_jhHave = false; return; }

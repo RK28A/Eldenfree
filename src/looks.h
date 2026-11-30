@@ -29,6 +29,7 @@ const std::vector<FullSet>& full_sets();
 void apply_full_set(size_t i);
 std::string piece_name(uint32_t id);
 void tick(double t, uintptr_t pl);
+void request_refresh();
 
 std::vector<Set> sets();
 void add_set(const std::string& name);

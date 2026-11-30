@@ -538,6 +538,7 @@ static void tab_cosmetic(const feat::Status& st) {
             ImGui::EndPopup();
         }
     }
+    if (ImGui::Button("R\xC3\xA9" "appliquer l'apparence", ImVec2(-1, 0))) looks::request_refresh();
     if (ls != 1 || !looks::catalog_ready()) {
         std::string stx = "\xC3\x89tat : " + looks::status_text();
         hint(stx.c_str());

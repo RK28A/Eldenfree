@@ -41,6 +41,11 @@ static uint32_t s_cur[4] = {0, 0, 0, 0};
 static bool s_curOn = false;
 static double s_reapplyAt = 0, s_checkAt = 0;
 static uintptr_t s_lastPl = 0;
+static std::atomic<bool> s_refreshReq{false};
+static bool s_dead = false;
+static double s_forceAt[2] = {0, 0};
+
+void request_refresh() { s_refreshReq = true; }
 
 int state() { return s_state.load(); }
 bool catalog_ready() { return s_catReady.load(); }
@@ -427,6 +432,26 @@ void tick(double t, uintptr_t pl) {
         s_lastPl = pl;
         s_applied[0] = s_applied[1] = false;
         s_reapplyAt = t + 2.0;
+        s_forceAt[0] = t + 3.0;
+        s_forceAt[1] = 0;
+    }
+    {
+        int hp = 1, mhp = 1;
+        game::chr_hp(pl, hp, mhp);
+        if (hp <= 0) s_dead = true;
+        else if (s_dead) {
+            s_dead = false;
+            s_forceAt[0] = t + 1.5;
+            s_forceAt[1] = t + 5.0;
+            elog("Cosmetique : reapparition, apparence remise");
+        }
+        if (s_refreshReq.exchange(false)) s_forceAt[0] = t;
+        for (double& f : s_forceAt)
+            if (f != 0 && t >= f && !s_dead) {
+                f = 0;
+                drop_effects(pl);
+                s_reapplyAt = t + 0.4;
+            }
     }
     uint32_t want[4];
     bool on = g_cfg.lookOn;
