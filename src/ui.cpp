@@ -796,6 +796,54 @@ static void tab_give(const feat::Status& st) {
     }
     if (!fams.empty() && !shown) hint("Aucune famille ne correspond \xC3\xA0 la recherche.");
     card_end();
+
+    {
+        auto al = feat::ashes();
+        bool unlocked = st.malenia == 1;
+        card_begin("gash", "Cendres de guerre", "Toutes les cendres de guerre du jeu, \xC3\xA0 l'unit\xC3\xA9. Seule condition : avoir vaincu Malenia. Les comp\xC3\xA9tences propres aux armes de boss ne sont pas des cendres et n'en font pas partie.");
+        right_pill(unlocked ? "Malenia vaincue" : st.malenia == 0 ? "Verrouill\xC3\xA9 : bats Malenia" : "\xC3\x89tat inconnu", unlocked ? C_OK : st.malenia == 0 ? C_WARN : C_DIM);
+        if (al.empty()) hint(st.player ? "Liste des cendres en cours de chargement\xE2\x80\xA6" : "Charge ta partie pour voir les cendres.");
+        static char afilter[48] = "";
+        if (!al.empty()) {
+            ImGui::PushItemWidth(-1);
+            text_field("##af", "Rechercher une cendre de guerre\xE2\x80\xA6", afilter, sizeof(afilter));
+            ImGui::PopItemWidth();
+            float hw = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+            if (primary("Toutes celles du jeu de base", unlocked && st.player, hw)) feat::post(feat::Act::GiveAllAshes, 0);
+            ImGui::SameLine();
+            if (primary("Toutes celles du DLC", unlocked && st.player, hw)) feat::post(feat::Act::GiveAllAshes, 1);
+        }
+        std::string af = afilter;
+        for (auto& ch : af) ch = (char)tolower((unsigned char)ch);
+        float w3 = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x * 2) / 3.f;
+        for (int pass = 0; pass < 2; ++pass) {
+            int col = 0;
+            bool header = false;
+            for (auto& e : al) {
+                if (e.dlc != (pass == 1)) continue;
+                if (!af.empty()) {
+                    std::string n = e.name;
+                    for (auto& ch : n) ch = (char)tolower((unsigned char)ch);
+                    if (n.find(af) == std::string::npos) continue;
+                }
+                if (!header) {
+                    header = true;
+                    ImGui::Dummy(ImVec2(0, 4));
+                    ImGui::PushStyleColor(ImGuiCol_Text, C_GOLD_HI);
+                    ImGui::TextUnformatted(pass ? "DLC  \xC2\xB7  Shadow of the Erdtree" : "Jeu de base");
+                    ImGui::PopStyleColor();
+                }
+                if (col) ImGui::SameLine();
+                ImGui::PushID((int)e.id);
+                if (!(unlocked && st.player)) ImGui::BeginDisabled();
+                if (ImGui::Button(e.name.c_str(), ImVec2(w3, 0))) feat::post(feat::Act::GiveAsh, e.id);
+                if (!(unlocked && st.player)) ImGui::EndDisabled();
+                ImGui::PopID();
+                col = (col + 1) % 3;
+            }
+        }
+        card_end();
+    }
 }
 
 static void tab_plus(const feat::Status& st) {

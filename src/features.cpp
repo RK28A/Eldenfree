@@ -395,6 +395,91 @@ static void act_remembrances(bool dlc) {
     msg(m);
 }
 
+static const uint32_t kMaleniaFlag = 15000800;
+static std::mutex s_ashM;
+static std::vector<AshEntry> s_ashes;
+
+std::vector<AshEntry> ashes() {
+    std::lock_guard<std::mutex> lk(s_ashM);
+    return s_ashes;
+}
+
+static void tick_ashes(double t, Status& st) {
+    static double flagAt = 0, next = 0;
+    static int tries = 0;
+    if (t > flagAt) {
+        flagAt = t + 1.0;
+        st.malenia = st.player ? game::flag_get(kMaleniaFlag) : -1;
+    }
+    if (t < next || tries > 20 || !game::params_ready()) return;
+    {
+        std::lock_guard<std::mutex> lk(s_ashM);
+        if (!s_ashes.empty()) return;
+    }
+    next = t + 5.0;
+    ++tries;
+    auto gt = game::param_tables("EQUIP_PARAM_GEM_ST");
+    if (gt.empty()) return;
+    std::vector<AshEntry> out;
+    int rows = game::param_rows(gt[0]);
+    for (int i = 0; i < rows; ++i) {
+        int32_t id;
+        uintptr_t d;
+        if (!game::param_row(gt[0], i, id, d) || id <= 0) continue;
+        std::string name;
+        bool dlc = false;
+        if (!game::fmg_text(35, (uint32_t)id, name)) {
+            dlc = true;
+            if (!game::fmg_text(322, (uint32_t)id, name) && !game::fmg_text(422, (uint32_t)id, name)) continue;
+        }
+        if (name.empty() || name[0] == '[' || name[0] == '%' || name[0] == '?' || name.size() > 90) continue;
+        if (!strip_prefix(name, "Cendre de guerre : ") && !strip_prefix(name, "Cendre de guerre\xC2\xA0: ") && !strip_prefix(name, "Cendre de guerre: ")) strip_prefix(name, "Ash of War: ");
+        out.push_back({(uint32_t)id, name, dlc});
+    }
+    elog("Cendres de guerre : %d lignes, %zu nommees", rows, out.size());
+    if (out.size() < 10) return;
+    std::sort(out.begin(), out.end(), [](const AshEntry& a, const AshEntry& b) {
+        if (a.dlc != b.dlc) return !a.dlc;
+        return a.name < b.name;
+    });
+    std::lock_guard<std::mutex> lk(s_ashM);
+    s_ashes = std::move(out);
+}
+
+static bool ash_allowed() {
+    if (!game::player()) { msg("Charge ta partie d'abord"); return false; }
+    if (game::flag_get(kMaleniaFlag) != 1) { msg("Cendres de guerre : il faut d'abord vaincre Malenia"); return false; }
+    if (!game::g.itemGib || !game::g.mapItemMan) { msg("Fonction d'obtention introuvable"); return false; }
+    return true;
+}
+
+static void act_give_ash(uint32_t id) {
+    if (!ash_allowed()) return;
+    std::string name;
+    for (auto& a : ashes())
+        if (a.id == id) name = a.name;
+    if (name.empty()) return;
+    uint32_t item = 0x80000000u | id;
+    if (game::inv_qty(item) > 0) { msg("Cendre \xC2\xAB " + name + " \xC2\xBB : d\xC3\xA9j\xC3\xA0 dans ton inventaire"); return; }
+    game::give_item(item, 1);
+    elog("Cendre de guerre %u donnee (%s)", id, name.c_str());
+    msg("Cendre \xC2\xAB " + name + " \xC2\xBB obtenue");
+}
+
+static void act_give_all_ashes(bool dlc) {
+    if (!ash_allowed()) return;
+    int given = 0, had = 0;
+    for (auto& a : ashes()) {
+        if (a.dlc != dlc) continue;
+        uint32_t item = 0x80000000u | a.id;
+        if (game::inv_qty(item) > 0) { ++had; continue; }
+        game::give_item(item, 1);
+        ++given;
+    }
+    elog("Cendres de guerre (%s) : %d donnees, %d deja possedees", dlc ? "DLC" : "base", given, had);
+    msg(std::string(dlc ? "Cendres du DLC" : "Cendres du jeu de base") + " : " + std::to_string(given) + " donn\xC3\xA9" "e(s), " + std::to_string(had) + " d\xC3\xA9j\xC3\xA0 poss\xC3\xA9" "d\xC3\xA9" "e(s)");
+}
+
 static void act_fix_bell() {
     if (!game::player()) { msg("Charge ta partie d'abord"); return; }
     int before = game::flag_get(60110);
@@ -745,6 +830,8 @@ static void process_actions() {
         case Act::GiveBells: act_give_bells(a.second); break;
         case Act::GiveRemembrances: act_remembrances(a.second != 0); break;
         case Act::FixBell: act_fix_bell(); break;
+        case Act::GiveAsh: act_give_ash(a.second); break;
+        case Act::GiveAllAshes: act_give_all_ashes(a.second != 0); break;
         case Act::DupWeapon: act_dup(a.second); break;
         case Act::RefreshInv: refresh_weapons(); break;
         case Act::SaveCfg: cfg_save(); break;
@@ -1745,6 +1832,7 @@ static DWORD WINAPI tick_thread(void*) {
             tick_dupe(st);
             tick_builds(t, st);
             tick_bells(t);
+            tick_ashes(t, st);
             tick_preview(t, pl, mounted);
             looks::tick(t, pl);
 

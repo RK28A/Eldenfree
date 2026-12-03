@@ -8,13 +8,14 @@ namespace feat {
 
 constexpr uint32_t GREYOLL_FLAG = 1050400800;
 
-enum class Act { ResetGreyoll, UnlockMap, UnlockGraces, UnlockBells, DupWeapon, RefreshInv, SaveCfg, OpenMenu, ResetCast, ResetJump, MapBase, MapDlc, GracesBase, GracesDlc, GiveBloodboil, ResetFlail, BuildSave, BuildLoad, BuildDelete, GiveStones, GiveBells, GiveRemembrances, FixBell };
+enum class Act { ResetGreyoll, UnlockMap, UnlockGraces, UnlockBells, DupWeapon, RefreshInv, SaveCfg, OpenMenu, ResetCast, ResetJump, MapBase, MapDlc, GracesBase, GracesDlc, GiveBloodboil, ResetFlail, BuildSave, BuildLoad, BuildDelete, GiveStones, GiveBells, GiveRemembrances, FixBell, GiveAsh, GiveAllAshes };
 
 struct Status {
     bool menus = false;
     bool pMap = false, pRide = false, pJump = false, pAir = false, warpOk = false;
     bool pRide2 = false, pRide3 = false, rideGuard = false;
     int dupeRows = -1;
+    int malenia = -1;
     bool buildsReady = false, buildBusy = false;
     bool dupeFree = false;
     uint32_t gemR = 0, gemL = 0;
@@ -84,5 +85,12 @@ struct BellFamily {
     std::vector<uint32_t> ids;
 };
 std::vector<BellFamily> bell_families();
+
+struct AshEntry {
+    uint32_t id;
+    std::string name;
+    bool dlc;
+};
+std::vector<AshEntry> ashes();
 
 }
