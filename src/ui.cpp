@@ -743,6 +743,10 @@ static void tab_give(const feat::Status& st) {
     }
     card_end();
 
+    card_begin("gbell", "Cloche d'invocation d'esprits", "Si tu t'es donn\xC3\xA9 la cloche avec un outil de triche, le jeu n'a pas not\xC3\xA9 que tu l'as obtenue et refuse les invocations. Ce bouton active ce marqueur (et donne la cloche si elle manque).");
+    if (primary("R\xC3\xA9parer la cloche d'invocation", st.player && st.flags)) feat::post(feat::Act::FixBell);
+    card_end();
+
     auto fams = feat::bell_families();
     char title[64];
     snprintf(title, sizeof(title), "Perles clochettes (%zu familles)", fams.size());

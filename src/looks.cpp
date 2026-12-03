@@ -411,6 +411,36 @@ static uint32_t worn(int cat) {
     return prot(v) ? v : kBare[cat];
 }
 
+struct RowPatch {
+    uintptr_t row = 0;
+    std::vector<uint8_t> orig;
+    uint32_t worn = 0, src = 0;
+};
+static RowPatch s_rp[4];
+
+static void rp_restore(int c) {
+    if (s_rp[c].row) mem::write_raw(s_rp[c].row, s_rp[c].orig.data(), s_rp[c].orig.size());
+    s_rp[c].row = 0;
+    s_rp[c].worn = s_rp[c].src = 0;
+}
+
+static void rp_apply(int c, uint32_t wornId, uint32_t srcId) {
+    if (s_protSize != 0x1A0) return;
+    uintptr_t w = game::param_find(s_prot, (int32_t)wornId), s = game::param_find(s_prot, (int32_t)srcId);
+    if (!w || !s || w == s) return;
+    std::vector<uint8_t> cur(s_protSize), src(s_protSize);
+    if (!mem::read_raw(w, cur.data(), s_protSize) || !mem::read_raw(s, src.data(), s_protSize)) return;
+    s_rp[c].orig = cur;
+    static const int ranges[][2] = {{0x80, 0x20}, {0xA4, 2}, {0xD4, 2}, {0x122, 6}, {0x132, 96}};
+    for (auto& r : ranges) memcpy(cur.data() + r[0], src.data() + r[0], (size_t)r[1]);
+    cur[0xDC] = (uint8_t)((cur[0xDC] & ~0x20) | (src[0xDC] & 0x20));
+    if (!mem::write_raw(w, cur.data(), s_protSize)) return;
+    s_rp[c].row = w;
+    s_rp[c].worn = wornId;
+    s_rp[c].src = srcId;
+    elog("Cosmetique : armure portee %u prend l'apparence de %u (tenue conservee a la mort)", wornId, srcId);
+}
+
 void tick(double t, uintptr_t pl) {
     static double tryAt = 0;
     if (s_state == 0) {
@@ -452,6 +482,13 @@ void tick(double t, uintptr_t pl) {
     for (int c = 0; c < 4; ++c) {
         want[c] = on ? g_cfg.look[c] : 0;
         if (want[c] && !prot(want[c])) want[c] = 0;
+    }
+    for (int c = 0; c < 4; ++c) {
+        uint32_t w = worn(c), sId = want[c] == w ? 0 : want[c];
+        if (s_rp[c].src != sId || s_rp[c].worn != (sId ? w : 0)) {
+            rp_restore(c);
+            if (sId) rp_apply(c, w, sId);
+        }
     }
     bool body = want[1] || want[2] || want[3];
     uint32_t eff[4] = {want[0], 0, 0, 0};

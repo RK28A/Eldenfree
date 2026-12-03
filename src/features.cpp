@@ -395,6 +395,28 @@ static void act_remembrances(bool dlc) {
     msg(m);
 }
 
+static void act_fix_bell() {
+    if (!game::player()) { msg("Charge ta partie d'abord"); return; }
+    int before = game::flag_get(60110);
+    bool ok = game::flag_set(60110, true);
+    uint32_t item = 0x40000000u | 8158u;
+    int held = game::inv_qty(item);
+    bool gave = false;
+    if (held == 0 && game::g.itemGib && game::g.mapItemMan) {
+        std::wstring w;
+        if (game::goods_name(8158, w)) {
+            for (auto& ch : w) ch = (wchar_t)towlower(ch);
+            if (w.find(L"cloche") != std::wstring::npos || w.find(L"bell") != std::wstring::npos) {
+                game::give_item(item, 1);
+                gave = true;
+            }
+        }
+    }
+    elog("Cloche d'invocation : flag 60110 %d -> %s, objet %s", before, ok ? "1" : "echec", held > 0 ? "deja possede" : gave ? "donne" : "absent");
+    if (!ok) { msg("Cloche : impossible d'\xC3\xA9" "crire le flag du jeu"); return; }
+    msg(std::string("Cloche d'invocation r\xC3\xA9par\xC3\xA9" "e") + (before == 1 ? " (le flag \xC3\xA9tait d\xC3\xA9j\xC3\xA0 actif)" : "") + (gave ? ", objet donn\xC3\xA9" : ""));
+}
+
 static void act_give_bells(uint32_t idx) {
     if (!game::player()) { msg("Charge ta partie d'abord"); return; }
     if (!game::g.itemGib || !game::g.mapItemMan) { msg("Fonction d'obtention introuvable"); return; }
@@ -722,6 +744,7 @@ static void process_actions() {
         case Act::GiveStones: act_stones(); break;
         case Act::GiveBells: act_give_bells(a.second); break;
         case Act::GiveRemembrances: act_remembrances(a.second != 0); break;
+        case Act::FixBell: act_fix_bell(); break;
         case Act::DupWeapon: act_dup(a.second); break;
         case Act::RefreshInv: refresh_weapons(); break;
         case Act::SaveCfg: cfg_save(); break;
