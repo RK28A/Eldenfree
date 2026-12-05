@@ -1245,14 +1245,17 @@ static void draw_modern(const feat::Status& st, bool navKeys) {
         if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false)) s_want = (s_cur + kSectionCount - 1) % kSectionCount;
         if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)) s_want = (s_cur + 1) % kSectionCount;
     }
+    static int shown = -1;
     if (s_want >= 0 && s_want < kSectionCount) s_cur = s_want;
     s_want = -1;
+    bool pad = overlay::pad_mode();
 
     float scale = ImGui::GetIO().FontGlobalScale;
     ImGui::BeginChild("body", ImVec2(0, -34), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10, 12));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10, 3));
-    ImGui::BeginChild("nav", ImVec2(196.f * scale, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
+    ImGui::BeginChild("nav", ImVec2(196.f * scale, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoNav);
+    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
     const char* group = nullptr;
     for (int i = 0; i < kSectionCount; ++i) {
         if (!group || strcmp(group, kSections[i].group) != 0) {
@@ -1267,9 +1270,10 @@ static void draw_modern(const feat::Status& st, bool navKeys) {
         }
         if (nav_item(kSections[i].label, i == s_cur)) s_cur = i;
     }
+    ImGui::PopItemFlag();
     {
         ImGui::PushFont(g_small);
-        const char* keys = "F10 / Menu : ouvrir\nLB RB : sections\nA : valider   B : retour\nStick droit : d\xC3\xA9" "filer";
+        const char* keys = "F10 / Menu : ouvrir\nLB RB : changer de section\nCroix : s\xC3\xA9lectionner\nA : valider   B : retour\nStick droit : d\xC3\xA9" "filer";
         float kh = ImGui::CalcTextSize(keys).y;
         float yb = ImGui::GetWindowHeight() - kh - 14.f;
         if (yb > ImGui::GetCursorPosY() + 8.f) {
@@ -1292,6 +1296,13 @@ static void draw_modern(const feat::Status& st, bool navKeys) {
     ImGui::Dummy(ImVec2(0, 2));
     ImGui::PushID(s_cur);
     ImGui::BeginChild("scroll", ImVec2(0, 0), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
+    if (shown != s_cur) {
+        shown = s_cur;
+        if (pad) {
+            ImGui::FocusWindow(ImGui::GetCurrentWindow());
+            ImGui::NavInitWindow(ImGui::GetCurrentWindow(), true);
+        }
+    }
     rs_scroll();
     kSections[s_cur].fn(st);
     ImGui::EndChild();

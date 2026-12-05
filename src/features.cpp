@@ -1728,13 +1728,9 @@ static void tick_rideguard(uintptr_t pl, uintptr_t tor, Status& st) {
         }
     }
     uintptr_t a0 = want ? rf_resolve(pl) : 0, a1 = want ? rf_resolve(tor) : 0;
-    uintptr_t rideMod = (!tooHot && g_cfg.rideAnywhere && pl) ? game::chr_module(pl, g_cfg.offRideMod) : 0;
-    watch::set(a0 ? a0 + 0x36 : 0, a1 ? a1 + 0x36 : 0, rideMod ? rideMod + 0x164 : 0, 0x164);
-    static bool fearLogged = false;
-    if (watch::active2() && !fearLogged) {
-        fearLogged = true;
-        elog("Garde monture : surveillance de l'interdiction de monture (Ride+164) active");
-    }
+    uintptr_t rideMod = (g_cfg.rideAnywhere && pl) ? game::chr_module(pl, g_cfg.offRideMod) : 0;
+    watch::set(a0 ? a0 + 0x36 : 0, a1 ? a1 + 0x36 : 0, (rideMod && !tooHot && g_cfg.rideGuard) ? rideMod + 0x164 : 0, 0x164);
+    if (rideMod && mem::rdv<uint8_t>(rideMod + 0x164) != 0) mem::wr(rideMod + 0x164, (uint8_t)0);
     st.rideGuard = watch::active();
     uintptr_t h[32];
     int n = watch::hits(h, 32);
