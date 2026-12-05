@@ -446,9 +446,97 @@ static void tick_ashes(double t, Status& st) {
     s_ashes = std::move(out);
 }
 
+static std::vector<AshEntry> s_giveList[2];
+static const char* kKindName[2] = {"Sorts", "Talismans"};
+static const uint32_t kKindCat[2] = {0x40000000u, 0x20000000u};
+
+std::vector<AshEntry> give_list(int kind) {
+    std::lock_guard<std::mutex> lk(s_ashM);
+    return (kind >= 0 && kind < 2) ? s_giveList[kind] : std::vector<AshEntry>();
+}
+
+static void tick_givelists(double t) {
+    static double next = 0;
+    static int tries = 0;
+    if (t < next || tries > 20 || !game::params_ready()) return;
+    {
+        std::lock_guard<std::mutex> lk(s_ashM);
+        if (!s_giveList[0].empty() && !s_giveList[1].empty()) return;
+    }
+    next = t + 5.0;
+    ++tries;
+    auto mt = game::param_tables("MAGIC_PARAM_ST");
+    auto gt = game::param_tables("EQUIP_PARAM_GOODS_ST");
+    auto at = game::param_tables("EQUIP_PARAM_ACCESSORY_ST");
+    for (int kind = 0; kind < 2; ++kind) {
+        uintptr_t tb = kind == 0 ? (mt.empty() ? 0 : mt[0]) : (at.empty() ? 0 : at[0]);
+        if (!tb || (kind == 0 && gt.empty())) continue;
+        static const int fmgBase[2] = {10, 13};
+        static const int fmgDlc[2][2] = {{319, 419}, {316, 416}};
+        std::vector<AshEntry> out;
+        for (int i = 0, n = game::param_rows(tb); i < n; ++i) {
+            int32_t id;
+            uintptr_t d;
+            if (!game::param_row(tb, i, id, d) || id <= 0) continue;
+            if (kind == 0 && !((id >= 4000 && id < 8000) || (id >= 2004000 && id < 2008000))) continue;
+            if (kind == 0 && !game::param_find(gt[0], id)) continue;
+            std::string name;
+            bool dlc = false;
+            if (!game::fmg_text(fmgBase[kind], (uint32_t)id, name)) {
+                dlc = true;
+                if (!game::fmg_text(fmgDlc[kind][0], (uint32_t)id, name) && !game::fmg_text(fmgDlc[kind][1], (uint32_t)id, name)) continue;
+            }
+            if (name.empty() || name[0] == '[' || name[0] == '%' || name[0] == '?' || name.size() > 90) continue;
+            out.push_back({(uint32_t)id, name, dlc});
+        }
+        elog("%s : %zu trouves", kKindName[kind], out.size());
+        if (out.size() < 10) continue;
+        std::sort(out.begin(), out.end(), [](const AshEntry& a, const AshEntry& b) {
+            if (a.dlc != b.dlc) return !a.dlc;
+            return a.name < b.name;
+        });
+        std::lock_guard<std::mutex> lk(s_ashM);
+        s_giveList[kind] = std::move(out);
+    }
+}
+
+static bool ash_allowed();
+
+static void act_give_kind_item(uint32_t item) {
+    if (!ash_allowed()) return;
+    int kind = (item >> 28) == 0x4 ? 0 : (item >> 28) == 0x2 ? 1 : -1;
+    if (kind < 0) return;
+    uint32_t id = item & 0x0FFFFFFF;
+    std::string name;
+    for (auto& a : give_list(kind))
+        if (a.id == id) name = a.name;
+    if (name.empty()) return;
+    if (game::inv_qty(item) > 0) { msg("\xC2\xAB " + name + " \xC2\xBB : d\xC3\xA9j\xC3\xA0 dans ton inventaire"); return; }
+    game::give_item(item, 1);
+    elog("%s : %u donne (%s)", kKindName[kind], id, name.c_str());
+    msg("\xC2\xAB " + name + " \xC2\xBB obtenu");
+}
+
+static void act_give_kind_all(uint32_t arg) {
+    if (!ash_allowed()) return;
+    int kind = (int)(arg >> 1);
+    bool dlc = (arg & 1) != 0;
+    if (kind < 0 || kind > 1) return;
+    int given = 0, had = 0;
+    for (auto& a : give_list(kind)) {
+        if (a.dlc != dlc) continue;
+        uint32_t item = kKindCat[kind] | a.id;
+        if (game::inv_qty(item) > 0) { ++had; continue; }
+        game::give_item(item, 1);
+        ++given;
+    }
+    elog("%s (%s) : %d donnes, %d deja possedes", kKindName[kind], dlc ? "DLC" : "base", given, had);
+    msg(std::string(kKindName[kind]) + (dlc ? " du DLC" : " du jeu de base") + " : " + std::to_string(given) + " donn\xC3\xA9(s), " + std::to_string(had) + " d\xC3\xA9j\xC3\xA0 poss\xC3\xA9" "d\xC3\xA9(s)");
+}
+
 static bool ash_allowed() {
     if (!game::player()) { msg("Charge ta partie d'abord"); return false; }
-    if (game::flag_get(kMaleniaFlag) != 1) { msg("Cendres de guerre : il faut d'abord vaincre Malenia"); return false; }
+    if (game::flag_get(kMaleniaFlag) != 1) { msg("Il faut d'abord vaincre Malenia"); return false; }
     if (!game::g.itemGib || !game::g.mapItemMan) { msg("Fonction d'obtention introuvable"); return false; }
     return true;
 }
@@ -832,6 +920,8 @@ static void process_actions() {
         case Act::FixBell: act_fix_bell(); break;
         case Act::GiveAsh: act_give_ash(a.second); break;
         case Act::GiveAllAshes: act_give_all_ashes(a.second != 0); break;
+        case Act::GiveItem: act_give_kind_item(a.second); break;
+        case Act::GiveAllKind: act_give_kind_all(a.second); break;
         case Act::DupWeapon: act_dup(a.second); break;
         case Act::RefreshInv: refresh_weapons(); break;
         case Act::SaveCfg: cfg_save(); break;
@@ -1635,7 +1725,13 @@ static void tick_rideguard(uintptr_t pl, uintptr_t tor, Status& st) {
         }
     }
     uintptr_t a0 = want ? rf_resolve(pl) : 0, a1 = want ? rf_resolve(tor) : 0;
-    watch::set(a0 ? a0 + 0x36 : 0, a1 ? a1 + 0x36 : 0);
+    uintptr_t rideMod = (!tooHot && g_cfg.rideAnywhere && pl) ? game::chr_module(pl, g_cfg.offRideMod) : 0;
+    watch::set(a0 ? a0 + 0x36 : 0, a1 ? a1 + 0x36 : 0, rideMod ? rideMod + 0x164 : 0, 0x164);
+    static bool fearLogged = false;
+    if (watch::active2() && !fearLogged) {
+        fearLogged = true;
+        elog("Garde monture : surveillance de l'interdiction de monture (Ride+164) active");
+    }
     st.rideGuard = watch::active();
     uintptr_t h[32];
     int n = watch::hits(h, 32);
@@ -1833,6 +1929,7 @@ static DWORD WINAPI tick_thread(void*) {
             tick_builds(t, st);
             tick_bells(t);
             tick_ashes(t, st);
+            tick_givelists(t);
             tick_preview(t, pl, mounted);
             looks::tick(t, pl);
 

@@ -8,7 +8,7 @@ namespace feat {
 
 constexpr uint32_t GREYOLL_FLAG = 1050400800;
 
-enum class Act { ResetGreyoll, UnlockMap, UnlockGraces, UnlockBells, DupWeapon, RefreshInv, SaveCfg, OpenMenu, ResetCast, ResetJump, MapBase, MapDlc, GracesBase, GracesDlc, GiveBloodboil, ResetFlail, BuildSave, BuildLoad, BuildDelete, GiveStones, GiveBells, GiveRemembrances, FixBell, GiveAsh, GiveAllAshes };
+enum class Act { ResetGreyoll, UnlockMap, UnlockGraces, UnlockBells, DupWeapon, RefreshInv, SaveCfg, OpenMenu, ResetCast, ResetJump, MapBase, MapDlc, GracesBase, GracesDlc, GiveBloodboil, ResetFlail, BuildSave, BuildLoad, BuildDelete, GiveStones, GiveBells, GiveRemembrances, FixBell, GiveAsh, GiveAllAshes, GiveItem, GiveAllKind };
 
 struct Status {
     bool menus = false;
@@ -92,5 +92,6 @@ struct AshEntry {
     bool dlc;
 };
 std::vector<AshEntry> ashes();
+std::vector<AshEntry> give_list(int kind);
 
 }

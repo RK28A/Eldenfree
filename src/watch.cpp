@@ -7,7 +7,8 @@
 
 namespace watch {
 
-static std::atomic<uintptr_t> s_addr[2], s_vt[2];
+static std::atomic<uintptr_t> s_addr[3], s_vt[3];
+static std::atomic<int> s_off[3];
 static std::atomic<uintptr_t> s_hits[32];
 static std::atomic<bool> s_hitW[32];
 static std::atomic<unsigned long long> s_writes{0};
@@ -16,7 +17,7 @@ static std::atomic<int> s_nsrc{0};
 static std::atomic<int> s_nh{0};
 static std::atomic<unsigned long long> s_count{0};
 static DWORD s_tls = TLS_OUT_OF_INDEXES;
-static uintptr_t s_cur[2] = {0, 0};
+static uintptr_t s_cur[3] = {0, 0, 0};
 static std::unordered_map<DWORD, uint64_t> s_applied;
 static uint64_t s_gen = 0;
 static ULONGLONG s_lastScan = 0;
@@ -78,16 +79,30 @@ static void clear_origin(CONTEXT* c, uintptr_t watched) {
     }
 }
 
-static void zero_source(CONTEXT* c) {
-    uint8_t p[8];
-    if (!mem::read_raw((uintptr_t)c->Rip - 8, p, 8)) return;
+static void zero_source(CONTEXT* c, int off) {
+    uint8_t p[12];
+    if (!mem::read_raw((uintptr_t)c->Rip - 12, p, 12)) return;
     int modrm = -1, rex = 0;
-    if (p[5] == 0x88 && (p[6] & 0xC0) == 0x40 && (p[6] & 7) != 4 && p[7] == 0x36) {
-        modrm = p[6];
-        if ((p[4] & 0xF0) == 0x40) rex = p[4];
-    } else if (p[4] == 0x88 && (p[5] & 0xC7) == 0x44 && p[7] == 0x36) {
-        modrm = p[5];
-        if ((p[3] & 0xF0) == 0x40) rex = p[3];
+    if (off < 0x80) {
+        uint8_t d = (uint8_t)off;
+        if (p[9] == 0x88 && (p[10] & 0xC0) == 0x40 && (p[10] & 7) != 4 && p[11] == d) {
+            modrm = p[10];
+            if ((p[8] & 0xF0) == 0x40) rex = p[8];
+        } else if (p[8] == 0x88 && (p[9] & 0xC7) == 0x44 && p[11] == d) {
+            modrm = p[9];
+            if ((p[7] & 0xF0) == 0x40) rex = p[7];
+        }
+    } else {
+        int32_t d6, d7;
+        memcpy(&d6, p + 8, 4);
+        memcpy(&d7, p + 8, 4);
+        if (p[6] == 0x88 && (p[7] & 0xC0) == 0x80 && (p[7] & 7) != 4 && d6 == off) {
+            modrm = p[7];
+            if ((p[5] & 0xF0) == 0x40) rex = p[5];
+        } else if (p[5] == 0x88 && (p[6] & 0xC7) == 0x84 && d7 == off) {
+            modrm = p[6];
+            if ((p[4] & 0xF0) == 0x40) rex = p[4];
+        }
     }
     if (modrm < 0) return;
     zero_reg8(c, ((modrm >> 3) & 7) | ((rex & 4) ? 8 : 0), rex != 0);
@@ -96,25 +111,26 @@ static void zero_source(CONTEXT* c) {
 static LONG CALLBACK veh(EXCEPTION_POINTERS* ep) {
     if (ep->ExceptionRecord->ExceptionCode != EXCEPTION_SINGLE_STEP) return EXCEPTION_CONTINUE_SEARCH;
     CONTEXT* c = ep->ContextRecord;
-    DWORD64 hit = c->Dr6 & 3;
+    DWORD64 hit = c->Dr6 & 7;
     if (!hit) return EXCEPTION_CONTINUE_SEARCH;
     c->Dr6 = 0;
     s_count.fetch_add(1, std::memory_order_relaxed);
     if (TlsGetValue(s_tls)) return EXCEPTION_CONTINUE_EXECUTION;
     TlsSetValue(s_tls, (LPVOID)1);
-    for (int i = 0; i < 2; ++i) {
+    for (int i = 0; i < 3; ++i) {
         if (!(hit & (1ull << i))) continue;
         uintptr_t a = s_addr[i].load(), vt = s_vt[i].load();
-        if (!a || a != (i ? c->Dr1 : c->Dr0)) continue;
+        int off = s_off[i].load();
+        if (!a || a != (i == 0 ? c->Dr0 : i == 1 ? c->Dr1 : c->Dr2)) continue;
         uintptr_t first = 0;
-        if (!mem::read_raw(a - 0x36, &first, 8) || first != vt) continue;
+        if (!mem::read_raw(a - off, &first, 8) || first != vt) continue;
         uint8_t b = 0;
         bool w = mem::read_raw(a, &b, 1) && b;
         if (w) {
             b = 0;
             mem::write_raw(a, &b, 1);
-            zero_source(c);
-            clear_origin(c, a);
+            zero_source(c, off);
+            if (off == 0x36) clear_origin(c, a);
             s_writes.fetch_add(1, std::memory_order_relaxed);
         }
         record((uintptr_t)c->Rip, w);
@@ -128,7 +144,7 @@ void init() {
     AddVectoredExceptionHandler(1, veh);
 }
 
-static void apply_thread(DWORD tid, uintptr_t a0, uintptr_t a1) {
+static void apply_thread(DWORD tid, uintptr_t a0, uintptr_t a1, uintptr_t a2) {
     HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_SET_CONTEXT, FALSE, tid);
     if (!h) return;
     if (SuspendThread(h) != (DWORD)-1) {
@@ -136,11 +152,13 @@ static void apply_thread(DWORD tid, uintptr_t a0, uintptr_t a1) {
         memset(&c, 0, sizeof(c));
         c.ContextFlags = CONTEXT_DEBUG_REGISTERS;
         if (GetThreadContext(h, &c)) {
-            DWORD64 d7 = c.Dr7 & ~(0x5ull | (0xFFull << 16));
+            DWORD64 d7 = c.Dr7 & ~(0x15ull | (0xFFFull << 16));
             if (a0) d7 |= 0x1ull | (3ull << 16);
             if (a1) d7 |= 0x4ull | (3ull << 20);
+            if (a2) d7 |= 0x10ull | (3ull << 24);
             c.Dr0 = a0;
             c.Dr1 = a1;
+            c.Dr2 = a2;
             c.Dr7 = d7;
             c.ContextFlags = CONTEXT_DEBUG_REGISTERS;
             SetThreadContext(h, &c);
@@ -150,21 +168,24 @@ static void apply_thread(DWORD tid, uintptr_t a0, uintptr_t a1) {
     CloseHandle(h);
 }
 
-void set(uintptr_t a0, uintptr_t a1) {
+void set(uintptr_t a0, uintptr_t a1, uintptr_t a2, int off2) {
     if (s_tls == TLS_OUT_OF_INDEXES) return;
-    uintptr_t a[2] = {a0, a1}, vt[2] = {0, 0};
-    for (int i = 0; i < 2; ++i) {
+    uintptr_t a[3] = {a0, a1, a2}, vt[3] = {0, 0, 0};
+    int off[3] = {0x36, 0x36, off2};
+    for (int i = 0; i < 3; ++i) {
         if (!a[i]) continue;
-        if (!mem::read_raw(a[i] - 0x36, &vt[i], 8) || !mem::in_image(vt[i])) a[i] = 0;
+        if (!mem::read_raw(a[i] - off[i], &vt[i], 8) || !mem::in_image(vt[i])) a[i] = 0;
     }
-    bool changed = a[0] != s_cur[0] || a[1] != s_cur[1];
+    bool any = a[0] || a[1] || a[2];
+    bool changed = a[0] != s_cur[0] || a[1] != s_cur[1] || a[2] != s_cur[2];
     ULONGLONG now = GetTickCount64();
-    if (!changed && (!(a[0] || a[1]) || now - s_lastScan < 2000)) return;
+    if (!changed && (!any || now - s_lastScan < 2000)) return;
     s_lastScan = now;
     if (changed) {
-        for (int i = 0; i < 2; ++i) {
+        for (int i = 0; i < 3; ++i) {
             s_addr[i].store(0);
             s_vt[i].store(vt[i]);
+            s_off[i].store(off[i]);
             s_addr[i].store(a[i]);
             s_cur[i] = a[i];
         }
@@ -181,9 +202,9 @@ void set(uintptr_t a0, uintptr_t a1) {
             if (te.th32OwnerProcessID != pid || te.th32ThreadID == self) continue;
             auto it = s_applied.find(te.th32ThreadID);
             bool had = it != s_applied.end();
-            if (!had && !(a[0] || a[1])) continue;
-            if (!had || it->second != s_gen) apply_thread(te.th32ThreadID, a[0], a[1]);
-            if (a[0] || a[1]) seen[te.th32ThreadID] = s_gen;
+            if (!had && !any) continue;
+            if (!had || it->second != s_gen) apply_thread(te.th32ThreadID, a[0], a[1], a[2]);
+            if (any) seen[te.th32ThreadID] = s_gen;
         } while (Thread32Next(snap, &te));
     }
     CloseHandle(snap);
@@ -191,6 +212,7 @@ void set(uintptr_t a0, uintptr_t a1) {
 }
 
 bool active() { return s_cur[0] || s_cur[1]; }
+bool active2() { return s_cur[2] != 0; }
 
 unsigned long long count() { return s_count.load(); }
 

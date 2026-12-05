@@ -729,6 +729,54 @@ static void tab_player(const feat::Status& st) {
     card_end();
 }
 
+static void give_list_card(const feat::Status& st, int kind, const char* id, const char* title, const char* sub, const char* searchHint, char* filter, size_t fsz) {
+    auto al = feat::give_list(kind);
+    bool unlocked = st.malenia == 1;
+    static const uint32_t cat[2] = {0x40000000u, 0x20000000u};
+    card_begin(id, title, sub);
+    right_pill(unlocked ? "Malenia vaincue" : st.malenia == 0 ? "Verrouill\xC3\xA9 : bats Malenia" : "\xC3\x89tat inconnu", unlocked ? C_OK : st.malenia == 0 ? C_WARN : C_DIM);
+    if (al.empty()) hint(st.player ? "Liste en cours de chargement\xE2\x80\xA6" : "Charge ta partie pour voir la liste.");
+    if (!al.empty()) {
+        ImGui::PushItemWidth(-1);
+        text_field("##f", searchHint, filter, fsz);
+        ImGui::PopItemWidth();
+        float hw = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+        if (primary("Tout le jeu de base", unlocked && st.player, hw)) feat::post(feat::Act::GiveAllKind, (uint32_t)(kind * 2));
+        ImGui::SameLine();
+        if (primary("Tout le DLC", unlocked && st.player, hw)) feat::post(feat::Act::GiveAllKind, (uint32_t)(kind * 2 + 1));
+    }
+    std::string af = filter;
+    for (auto& ch : af) ch = (char)tolower((unsigned char)ch);
+    float w3 = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x * 2) / 3.f;
+    for (int pass = 0; pass < 2; ++pass) {
+        int col = 0;
+        bool header = false;
+        for (auto& e : al) {
+            if (e.dlc != (pass == 1)) continue;
+            if (!af.empty()) {
+                std::string n = e.name;
+                for (auto& ch : n) ch = (char)tolower((unsigned char)ch);
+                if (n.find(af) == std::string::npos) continue;
+            }
+            if (!header) {
+                header = true;
+                ImGui::Dummy(ImVec2(0, 4));
+                ImGui::PushStyleColor(ImGuiCol_Text, C_GOLD_HI);
+                ImGui::TextUnformatted(pass ? "DLC  \xC2\xB7  Shadow of the Erdtree" : "Jeu de base");
+                ImGui::PopStyleColor();
+            }
+            if (col) ImGui::SameLine();
+            ImGui::PushID((int)e.id);
+            if (!(unlocked && st.player)) ImGui::BeginDisabled();
+            if (ImGui::Button(e.name.c_str(), ImVec2(w3, 0))) feat::post(feat::Act::GiveItem, cat[kind] | e.id);
+            if (!(unlocked && st.player)) ImGui::EndDisabled();
+            ImGui::PopID();
+            col = (col + 1) % 3;
+        }
+    }
+    card_end();
+}
+
 static void tab_give(const feat::Status& st) {
     card_begin("gstones", "Pierres de forge", "Pierres de forge [1-8], sombres [1-9] et les deux pierres de dragon ancien (pour +25 et +10).");
     if (primary("Mettre toutes les pierres de forge \xC3\xA0 99", st.player)) feat::post(feat::Act::GiveStones);
@@ -843,6 +891,11 @@ static void tab_give(const feat::Status& st) {
             }
         }
         card_end();
+    }
+    {
+        static char sf[48] = "", tf[48] = "";
+        give_list_card(st, 0, "gspells", "Sorts et incantations", "Tous les sorts \xC3\xA0 l'unit\xC3\xA9 ou par lot. Seule condition : avoir vaincu Malenia.", "Rechercher un sort\xE2\x80\xA6", sf, sizeof(sf));
+        give_list_card(st, 1, "gtalis", "Talismans", "Tous les talismans \xC3\xA0 l'unit\xC3\xA9 ou par lot. Seule condition : avoir vaincu Malenia.", "Rechercher un talisman\xE2\x80\xA6", tf, sizeof(tf));
     }
 }
 
