@@ -18,44 +18,52 @@ static ImFont* g_body = nullptr;
 static ImFont* g_title = nullptr;
 static ImFont* g_small = nullptr;
 
-static const ImVec4 C_BG(0.055f, 0.051f, 0.047f, 0.97f);
-static const ImVec4 C_CARD(0.090f, 0.082f, 0.075f, 1.0f);
-static const ImVec4 C_LINE(0.235f, 0.204f, 0.153f, 1.0f);
-static const ImVec4 C_GOLD(0.784f, 0.631f, 0.353f, 1.0f);
-static const ImVec4 C_GOLD_HI(0.875f, 0.733f, 0.459f, 1.0f);
-static const ImVec4 C_GOLD_LO(0.478f, 0.380f, 0.212f, 1.0f);
-static const ImVec4 C_TEXT(0.914f, 0.882f, 0.812f, 1.0f);
-static const ImVec4 C_DIM(0.604f, 0.565f, 0.494f, 1.0f);
+static ImFont* g_head = nullptr;
+
+static ImVec4 C_BG(0.055f, 0.051f, 0.047f, 0.97f);
+static ImVec4 C_CARD(0.090f, 0.082f, 0.075f, 1.0f);
+static ImVec4 C_LINE(0.235f, 0.204f, 0.153f, 1.0f);
+static ImVec4 C_GOLD(0.784f, 0.631f, 0.353f, 1.0f);
+static ImVec4 C_GOLD_HI(0.875f, 0.733f, 0.459f, 1.0f);
+static ImVec4 C_GOLD_LO(0.478f, 0.380f, 0.212f, 1.0f);
+static ImVec4 C_TEXT(0.914f, 0.882f, 0.812f, 1.0f);
+static ImVec4 C_DIM(0.604f, 0.565f, 0.494f, 1.0f);
 static const ImVec4 C_OK(0.502f, 0.690f, 0.420f, 1.0f);
 static const ImVec4 C_BAD(0.784f, 0.333f, 0.239f, 1.0f);
 static const ImVec4 C_WARN(0.851f, 0.596f, 0.290f, 1.0f);
+static bool s_modern = false;
 
 static ImFont* try_font(const char* file, float size) {
     static const ImWchar ranges[] = {0x0020, 0x00FF, 0x0100, 0x017F, 0x2010, 0x205E, 0x2190, 0x21FF, 0x25A0, 0x25FF, 0};
     char path[MAX_PATH];
+#ifdef EF_PREVIEW
+    const char* alt = strstr(file, "georgia") ? "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
+                    : strstr(file, "seguisb") ? "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+                    : "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf";
+    snprintf(path, sizeof(path), "%s", alt);
+#else
     snprintf(path, sizeof(path), "C:\\Windows\\Fonts\\%s", file);
     if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) return nullptr;
+#endif
     return ImGui::GetIO().Fonts->AddFontFromFileTTF(path, size, nullptr, ranges);
 }
 
-void setup() {
-    ImGuiIO& io = ImGui::GetIO();
-    g_body = try_font("segoeui.ttf", 18.f);
-    if (!g_body) g_body = io.Fonts->AddFontDefault();
-    g_title = try_font("georgiab.ttf", 26.f);
-    if (!g_title) g_title = try_font("seguisb.ttf", 26.f);
-    if (!g_title) g_title = g_body;
-    g_small = try_font("segoeui.ttf", 15.f);
-    if (!g_small) g_small = g_body;
-    io.FontDefault = g_body;
+static ImVec4 hsv(float h, float sat, float v, float a = 1.f) {
+    ImVec4 r(0, 0, 0, a);
+    ImGui::ColorConvertHSVtoRGB(h, std::clamp(sat, 0.f, 1.f), std::clamp(v, 0.f, 1.f), r.x, r.y, r.z);
+    return r;
+}
 
+static void apply_theme() {
     ImGuiStyle& s = ImGui::GetStyle();
-    s.WindowRounding = 12.f;
-    s.ChildRounding = 9.f;
-    s.FrameRounding = 6.f;
-    s.GrabRounding = 6.f;
-    s.PopupRounding = 8.f;
-    s.TabRounding = 6.f;
+    s_modern = !g_cfg.uiClassic;
+    float round = s_modern ? std::clamp(g_cfg.uiRound, 0.f, 1.6f) : 1.f;
+    s.WindowRounding = 12.f * round;
+    s.ChildRounding = (s_modern ? 11.f : 9.f) * round;
+    s.FrameRounding = (s_modern ? 7.f : 6.f) * round;
+    s.GrabRounding = 6.f * round;
+    s.PopupRounding = 8.f * round;
+    s.TabRounding = 6.f * round;
     s.ScrollbarRounding = 8.f;
     s.WindowBorderSize = 1.f;
     s.ChildBorderSize = 1.f;
@@ -67,45 +75,96 @@ void setup() {
     s.ScrollbarSize = 10.f;
     s.GrabMinSize = 14.f;
     s.TabBarBorderSize = 1.f;
+    ImGui::GetIO().FontGlobalScale = s_modern ? std::clamp(g_cfg.uiScale, 0.8f, 1.4f) : 1.f;
+
+    float h = 0.108f, sa = 0.55f, v = 0.784f, k = 1.f, bgA = 0.97f;
+    if (s_modern) {
+        ImGui::ColorConvertRGBtoHSV(g_cfg.uiAccent[0], g_cfg.uiAccent[1], g_cfg.uiAccent[2], h, sa, v);
+        v = std::max(v, 0.45f);
+        k = (sa / 0.55f) * std::clamp(g_cfg.uiTint, 0.f, 1.5f);
+        bgA = std::clamp(g_cfg.uiBgAlpha, 0.55f, 1.f);
+    }
+    auto surf = [&](float sat0, float val, float a = 1.f) { return hsv(h, std::min(sat0 * k, 0.62f), val, a); };
+    C_GOLD = hsv(h, sa, v);
+    C_GOLD_HI = hsv(h, sa * 0.86f, std::min(1.f, v + 0.10f));
+    C_GOLD_LO = hsv(h, sa, v * 0.61f);
+    C_BG = surf(0.145f, 0.055f, bgA);
+    C_CARD = surf(0.167f, 0.090f, s_modern ? std::min(1.f, bgA + 0.02f) : 1.f);
+    C_LINE = surf(0.35f, 0.235f);
+    C_TEXT = surf(0.11f, 0.914f);
+    C_DIM = surf(0.18f, 0.604f);
 
     ImVec4* c = s.Colors;
     c[ImGuiCol_Text] = C_TEXT;
     c[ImGuiCol_TextDisabled] = C_DIM;
     c[ImGuiCol_WindowBg] = C_BG;
     c[ImGuiCol_ChildBg] = C_CARD;
-    c[ImGuiCol_PopupBg] = ImVec4(0.07f, 0.065f, 0.06f, 0.98f);
+    c[ImGuiCol_PopupBg] = surf(0.14f, 0.07f, 0.98f);
     c[ImGuiCol_Border] = C_LINE;
-    c[ImGuiCol_FrameBg] = ImVec4(0.135f, 0.122f, 0.106f, 1.f);
-    c[ImGuiCol_FrameBgHovered] = ImVec4(0.180f, 0.160f, 0.130f, 1.f);
-    c[ImGuiCol_FrameBgActive] = ImVec4(0.210f, 0.185f, 0.145f, 1.f);
+    c[ImGuiCol_FrameBg] = surf(0.215f, 0.135f);
+    c[ImGuiCol_FrameBgHovered] = surf(0.28f, 0.180f);
+    c[ImGuiCol_FrameBgActive] = surf(0.31f, 0.210f);
     c[ImGuiCol_CheckMark] = C_GOLD_HI;
     c[ImGuiCol_SliderGrab] = C_GOLD;
     c[ImGuiCol_SliderGrabActive] = C_GOLD_HI;
-    c[ImGuiCol_Button] = ImVec4(0.160f, 0.143f, 0.118f, 1.f);
-    c[ImGuiCol_ButtonHovered] = ImVec4(0.235f, 0.204f, 0.153f, 1.f);
-    c[ImGuiCol_ButtonActive] = ImVec4(0.300f, 0.255f, 0.180f, 1.f);
-    c[ImGuiCol_Header] = ImVec4(0.160f, 0.143f, 0.118f, 1.f);
-    c[ImGuiCol_HeaderHovered] = ImVec4(0.200f, 0.178f, 0.141f, 1.f);
-    c[ImGuiCol_HeaderActive] = ImVec4(0.240f, 0.208f, 0.160f, 1.f);
+    c[ImGuiCol_Button] = surf(0.26f, 0.160f);
+    c[ImGuiCol_ButtonHovered] = surf(0.35f, 0.235f);
+    c[ImGuiCol_ButtonActive] = surf(0.40f, 0.300f);
+    c[ImGuiCol_Header] = surf(0.26f, 0.160f);
+    c[ImGuiCol_HeaderHovered] = surf(0.295f, 0.200f);
+    c[ImGuiCol_HeaderActive] = surf(0.33f, 0.240f);
     c[ImGuiCol_Separator] = C_LINE;
     c[ImGuiCol_Tab] = ImVec4(0, 0, 0, 0);
-    c[ImGuiCol_TabHovered] = ImVec4(0.200f, 0.178f, 0.141f, 1.f);
-    c[ImGuiCol_TabSelected] = ImVec4(0.160f, 0.143f, 0.118f, 1.f);
+    c[ImGuiCol_TabHovered] = surf(0.295f, 0.200f);
+    c[ImGuiCol_TabSelected] = surf(0.26f, 0.160f);
     c[ImGuiCol_TabSelectedOverline] = C_GOLD;
     c[ImGuiCol_TabDimmed] = ImVec4(0, 0, 0, 0);
-    c[ImGuiCol_TabDimmedSelected] = ImVec4(0.160f, 0.143f, 0.118f, 1.f);
+    c[ImGuiCol_TabDimmedSelected] = surf(0.26f, 0.160f);
     c[ImGuiCol_ScrollbarBg] = ImVec4(0, 0, 0, 0);
     c[ImGuiCol_ScrollbarGrab] = C_LINE;
     c[ImGuiCol_ScrollbarGrabHovered] = C_GOLD_LO;
     c[ImGuiCol_ScrollbarGrabActive] = C_GOLD;
-    c[ImGuiCol_TableHeaderBg] = ImVec4(0.110f, 0.100f, 0.090f, 1.f);
-    c[ImGuiCol_TableBorderLight] = ImVec4(0.16f, 0.14f, 0.11f, 1.f);
+    c[ImGuiCol_TableHeaderBg] = surf(0.18f, 0.110f);
+    c[ImGuiCol_TableBorderLight] = surf(0.31f, 0.16f);
     c[ImGuiCol_TableBorderStrong] = C_LINE;
     c[ImGuiCol_TableRowBgAlt] = ImVec4(1, 1, 1, 0.018f);
     c[ImGuiCol_NavCursor] = C_GOLD_HI;
 }
 
+void setup() {
+    ImGuiIO& io = ImGui::GetIO();
+    g_body = try_font("segoeui.ttf", 18.f);
+    if (!g_body) g_body = io.Fonts->AddFontDefault();
+    g_title = try_font("georgiab.ttf", 26.f);
+    if (!g_title) g_title = try_font("seguisb.ttf", 26.f);
+    if (!g_title) g_title = g_body;
+    g_small = try_font("segoeui.ttf", 15.f);
+    if (!g_small) g_small = g_body;
+    g_head = try_font("seguisb.ttf", 19.f);
+    if (!g_head) g_head = g_body;
+    io.FontDefault = g_body;
+    apply_theme();
+}
+
 static void save() { feat::post(feat::Act::SaveCfg); }
+
+static bool slider_f(const char* label, float* v, float lo, float hi, const char* fmt, ImGuiSliderFlags flags = 0) {
+    if (!s_modern) return ImGui::SliderFloat(label, v, lo, hi, fmt, flags);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    float w = ImGui::CalcItemWidth(), h = ImGui::GetFrameHeight(), r = ImGui::GetStyle().FrameRounding;
+    float t = hi > lo ? std::clamp((*v - lo) / (hi - lo), 0.f, 1.f) : 0.f;
+    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), ImGui::GetColorU32(ImGuiCol_FrameBg), r);
+    ImVec4 fill = C_GOLD_LO;
+    fill.w = 0.55f;
+    if (t > 0.001f) dl->AddRectFilled(p, ImVec2(p.x + std::max(r * 2, w * t), p.y + h), ImGui::GetColorU32(fill), r);
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(1, 1, 1, 0.04f));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(1, 1, 1, 0.07f));
+    bool c = ImGui::SliderFloat(label, v, lo, hi, fmt, flags);
+    ImGui::PopStyleColor(3);
+    return c;
+}
 
 static void rs_scroll() {
     float ry = overlay::pad_rstick_y();
@@ -175,12 +234,24 @@ static bool card_begin(const char* id, const char* title, const char* sub = null
     bool open = ImGui::BeginChild(id, ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
     ImGui::PopStyleVar();
     s_cardTitleY = ImGui::GetCursorPosY();
-    ImGui::PushStyleColor(ImGuiCol_Text, C_GOLD_HI);
-    ImGui::TextUnformatted(title);
-    ImGui::PopStyleColor();
+    if (s_modern) {
+        ImVec2 tp = ImGui::GetCursorScreenPos();
+        ImGui::PushFont(g_head);
+        float th = ImGui::GetFontSize();
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(tp.x - 10, tp.y + 2), ImVec2(tp.x - 7, tp.y + th), ImGui::GetColorU32(C_GOLD), 2.f);
+        ImGui::PushStyleColor(ImGuiCol_Text, C_GOLD_HI);
+        ImGui::TextUnformatted(title);
+        ImGui::PopStyleColor();
+        ImGui::PopFont();
+    } else {
+        ImGui::PushStyleColor(ImGuiCol_Text, C_GOLD_HI);
+        ImGui::TextUnformatted(title);
+        ImGui::PopStyleColor();
+    }
     if (sub) {
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 6);
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - 190.f);
+        float availW = ImGui::GetContentRegionAvail().x;
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + (availW > 460.f ? availW - 190.f : availW));
         ImGui::PushFont(g_small);
         ImGui::PushStyleColor(ImGuiCol_Text, C_DIM);
         ImGui::TextWrapped("%s", sub);
@@ -238,7 +309,7 @@ static bool mult_slider(const char* label, float* v) {
     ImGui::PushItemWidth(-1);
     char fmt[32];
     snprintf(fmt, sizeof(fmt), "%s  x%%.2f", label);
-    bool c = ImGui::SliderFloat((std::string("##") + label).c_str(), v, 1.f, 3.f, fmt, ImGuiSliderFlags_AlwaysClamp);
+    bool c = slider_f((std::string("##") + label).c_str(), v, 1.f, 3.f, fmt, ImGuiSliderFlags_AlwaysClamp);
     ImGui::PopItemWidth();
     return c;
 }
@@ -265,7 +336,7 @@ static void tab_boss(const feat::Status& st) {
     if (toggle("R\xC3\xA9" "apparition infinie", &g_cfg.greyollRespawn)) save();
     ImGui::PushItemWidth(-1);
     if (!g_cfg.greyollRespawn) ImGui::BeginDisabled();
-    ImGui::SliderFloat("##delay", &g_cfg.respawnDelay, 3.f, 60.f, "R\xC3\xA9" "apparition %.0f s apr\xC3\xA8s sa mort");
+    slider_f("##delay", &g_cfg.respawnDelay, 3.f, 60.f, "R\xC3\xA9" "apparition %.0f s apr\xC3\xA8s sa mort");
     if (ImGui::IsItemDeactivatedAfterEdit()) save();
     if (!g_cfg.greyollRespawn) ImGui::EndDisabled();
     ImGui::PopItemWidth();
@@ -473,7 +544,9 @@ static void tab_cosmetic(const feat::Status& st) {
     ImVec2 o = ImGui::GetCursorScreenPos(), av = ImGui::GetContentRegionAvail();
     float hh = std::clamp(io.DisplaySize.y * 0.66f, 300.f, std::max(300.f, av.y - 130.f));
     float hw = std::clamp(hh * 0.60f, 220.f, std::max(220.f, av.x * 0.42f));
-    float cx = o.x + av.x * 0.5f;
+    float cx = io.DisplaySize.x * 0.5f;
+    if (cx - hw * 0.5f < o.x + 236.f) cx = o.x + 236.f + hw * 0.5f;
+    if (cx + hw * 0.5f > o.x + av.x - 236.f) cx = o.x + av.x * 0.5f;
     float y0 = std::max(o.y + 62.f, io.DisplaySize.y * 0.52f - hh * 0.5f);
     if (y0 + hh + 76.f > o.y + av.y) y0 = std::max(o.y + 62.f, o.y + av.y - hh - 76.f);
     ImVec2 h0(cx - hw * 0.5f, y0), h1(cx + hw * 0.5f, y0 + hh);
@@ -550,7 +623,7 @@ static void tab_cosmetic(const feat::Status& st) {
     ImGui::BeginChild("clb", ImVec2(leftW, std::max(40.f, o.y + av.y - midY - 40)), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
     card_begin("lhelp", "Aper\xC3\xA7u", "Le cadre montre ton vrai personnage en jeu, tourn\xC3\xA9 vers la cam\xC3\xA9ra. Sous le cadre : fl\xC3\xA8" "ches pour le faire pivoter, - et + pour reculer ou rapprocher la cam\xC3\xA9ra.");
     ImGui::PushItemWidth(-1);
-    ImGui::SliderFloat("##cd", &g_cfg.cosDist, 1.5f, 10.f, "Distance cam\xC3\xA9ra  %.1f m");
+    slider_f("##cd", &g_cfg.cosDist, 1.5f, 10.f, "Distance cam\xC3\xA9ra  %.1f m");
     if (ImGui::IsItemDeactivatedAfterEdit()) save();
     ImGui::PopItemWidth();
     card_end();
@@ -690,7 +763,7 @@ static void tab_torrent(const feat::Status& st) {
     card_begin("torjh", "Hauteur de saut", "Multiplie la hauteur des sauts de Torrent. Ind\xC3\xA9pendant du saut infini.");
     if (toggle("Hauteur de saut augment\xC3\xA9" "e", &g_cfg.jumpHeightOn)) save();
     ImGui::PushItemWidth(-1);
-    ImGui::SliderFloat("##jh", &g_cfg.jumpHeight, 1.f, 10.f, "Hauteur de saut  x%.1f");
+    slider_f("##jh", &g_cfg.jumpHeight, 1.f, 10.f, "Hauteur de saut  x%.1f");
     if (ImGui::IsItemDeactivatedAfterEdit()) save();
     ImGui::PopItemWidth();
     card_end();
@@ -710,7 +783,7 @@ static void tab_player(const feat::Status& st) {
     right_pill(st.casting ? "Cast en cours" : cb, st.casting ? C_WARN : C_DIM);
     if (toggle("Cast rapide", &g_cfg.fastCast)) save();
     ImGui::PushItemWidth(-1);
-    ImGui::SliderFloat("##cs", &g_cfg.castSpeed, 2.f, 10.f, "Vitesse du cast  x%.1f");
+    slider_f("##cs", &g_cfg.castSpeed, 2.f, 10.f, "Vitesse du cast  x%.1f");
     if (ImGui::IsItemDeactivatedAfterEdit()) save();
     ImGui::PopItemWidth();
     hint("Sorts : type lu dans les donn\xC3\xA9" "es du jeu. Cendres de guerre : au 1er usage, si un effet durable appara\xC3\xAEt sur toi c'est un buff. Rapide d\xC3\xA8s le 2e lancement.");
@@ -904,7 +977,7 @@ static void tab_plus(const feat::Status& st) {
     right_pill(st.flailActive ? "En rotation" : st.flailHeld ? "Fl\xC3\xA9" "au en main" : "Pas de fl\xC3\xA9" "au", st.flailActive ? C_WARN : st.flailHeld ? C_OK : C_DIM);
     if (toggle("Activer", &g_cfg.flailSpin)) save();
     ImGui::PushItemWidth(-1);
-    ImGui::SliderFloat("##fm", &g_cfg.flailMult, 1.f, 20.f, "Vitesse de rotation  x%.1f");
+    slider_f("##fm", &g_cfg.flailMult, 1.f, 20.f, "Vitesse de rotation  x%.1f");
     if (ImGui::IsItemDeactivatedAfterEdit()) save();
     ImGui::PopItemWidth();
     hint("Rotation du Fl\xC3\xA9" "au d'armes reconnue directement ; les autres fl\xC3\xA9" "aux sont appris \xC3\xA0 la 1re utilisation.");
@@ -920,7 +993,7 @@ static void tab_plus(const feat::Status& st) {
     snprintf(b, sizeof(b), "%.1f max", st.equipLoad);
     right_pill(b, C_GOLD);
     ImGui::PushItemWidth(-1);
-    ImGui::SliderFloat("##wm", &g_cfg.weightMult, 1.f, 10.f, "Multiplicateur  x%.1f");
+    slider_f("##wm", &g_cfg.weightMult, 1.f, 10.f, "Multiplicateur  x%.1f");
     if (ImGui::IsItemDeactivatedAfterEdit()) save();
     ImGui::PopItemWidth();
     hint(st.equipLoadBase > 0 ? "Appliqu\xC3\xA9 comme un vrai effet de jeu (m\xC3\xAAme m\xC3\xA9" "canisme que le talisman de la Jarre g\xC3\xA9" "ante)." : "Effet du talisman de la Jarre g\xC3\xA9" "ante introuvable pour l'instant (charge ta partie).");
@@ -985,6 +1058,248 @@ static void tab_diag(const feat::Status& st) {
     ImGui::PopFont();
 }
 
+static void tab_interface(const feat::Status&) {
+    card_begin("uistyle", "Style du panneau", "Le nouveau style range les sections dans une barre lat\xC3\xA9rale. Le style classique remet les onglets en haut, exactement comme avant.");
+    if (toggle("Style classique (onglets en haut)", &g_cfg.uiClassic)) save();
+    card_end();
+
+    if (g_cfg.uiClassic) {
+        hint("Les r\xC3\xA9glages de couleurs ci-dessous s'appliquent au nouveau style.");
+        return;
+    }
+    card_begin("uicol", "Couleurs", "Choisis un th\xC3\xA8me tout fait ou ta propre couleur d'accent. Les fonds et les bordures se teintent automatiquement.");
+    struct Preset { const char* name; float r, g, b; };
+    static const Preset presets[] = {{"Or ancien", 0.784f, 0.631f, 0.353f}, {"Braise", 0.890f, 0.455f, 0.220f}, {"Sang", 0.800f, 0.235f, 0.260f},
+                                     {"Rose", 0.870f, 0.420f, 0.640f},      {"Am\xC3\xA9thyste", 0.640f, 0.470f, 0.900f}, {"Glace", 0.380f, 0.690f, 0.930f},
+                                     {"\xC3\x89meraude", 0.330f, 0.760f, 0.540f}, {"Lune", 0.700f, 0.760f, 0.860f}};
+    const int np = (int)(sizeof(presets) / sizeof(presets[0]));
+    float w = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x * 3) / 4.f;
+    for (int i = 0; i < np; ++i) {
+        if (i % 4) ImGui::SameLine();
+        ImGui::PushID(i);
+        ImVec2 p = ImGui::GetCursorScreenPos();
+        bool cur = std::fabs(g_cfg.uiAccent[0] - presets[i].r) + std::fabs(g_cfg.uiAccent[1] - presets[i].g) + std::fabs(g_cfg.uiAccent[2] - presets[i].b) < 0.02f;
+        if (ImGui::Button("##p", ImVec2(w, 40))) {
+            g_cfg.uiAccent[0] = presets[i].r;
+            g_cfg.uiAccent[1] = presets[i].g;
+            g_cfg.uiAccent[2] = presets[i].b;
+            save();
+        }
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        ImU32 pc = ImGui::GetColorU32(ImVec4(presets[i].r, presets[i].g, presets[i].b, 1.f));
+        dl->AddCircleFilled(ImVec2(p.x + 20, p.y + 20), 8.f, pc, 20);
+        if (cur) dl->AddRect(p, ImVec2(p.x + w, p.y + 40), pc, ImGui::GetStyle().FrameRounding, 0, 2.f);
+        dl->AddText(ImVec2(p.x + 36, p.y + (40 - ImGui::GetFontSize()) * 0.5f), ImGui::GetColorU32(C_TEXT), presets[i].name);
+        ImGui::PopID();
+    }
+    ImGui::Dummy(ImVec2(0, 2));
+    ImGui::PushItemWidth(-1);
+    ImGui::ColorEdit3("##acc", g_cfg.uiAccent, ImGuiColorEditFlags_DisplayRGB | ImGuiColorEditFlags_NoLabel);
+    if (ImGui::IsItemDeactivatedAfterEdit()) save();
+    slider_f("##tint", &g_cfg.uiTint, 0.f, 1.5f, "Teinte des fonds  x%.2f");
+    if (ImGui::IsItemDeactivatedAfterEdit()) save();
+    ImGui::PopItemWidth();
+    card_end();
+
+    card_begin("uishape", "Forme et taille");
+    ImGui::PushItemWidth(-1);
+    slider_f("##alpha", &g_cfg.uiBgAlpha, 0.55f, 1.f, "Opacit\xC3\xA9 du fond  %.2f");
+    if (ImGui::IsItemDeactivatedAfterEdit()) save();
+    slider_f("##round", &g_cfg.uiRound, 0.f, 1.6f, "Arrondi des coins  x%.2f");
+    if (ImGui::IsItemDeactivatedAfterEdit()) save();
+    slider_f("##scale", &g_cfg.uiScale, 0.8f, 1.4f, "Taille du texte  x%.2f");
+    if (ImGui::IsItemDeactivatedAfterEdit()) save();
+    ImGui::PopItemWidth();
+    if (ImGui::Button("R\xC3\xA9initialiser l'apparence", ImVec2(-1, 0))) {
+        g_cfg.uiAccent[0] = 0.784f;
+        g_cfg.uiAccent[1] = 0.631f;
+        g_cfg.uiAccent[2] = 0.353f;
+        g_cfg.uiBgAlpha = 0.97f;
+        g_cfg.uiRound = g_cfg.uiScale = g_cfg.uiTint = 1.f;
+        save();
+    }
+    card_end();
+}
+
+struct Section {
+    const char* label;
+    const char* group;
+    const char* sub;
+    void (*fn)(const feat::Status&);
+};
+
+static const Section kSections[] = {
+    {"Boss", "Jeu", "R\xC3\xA9" "apparition des boss", tab_boss},
+    {"Monde", "Jeu", "Carte, gr\xC3\xA2" "ces et d\xC3\xA9placements", tab_world},
+    {"Torrent", "Jeu", "Vitesse, sauts et vol", tab_torrent},
+    {"Joueur", "Jeu", "Chute, runes et cast rapide", tab_player},
+    {"Armes", "Objets", "Duplication d'armes", tab_weapons},
+    {"Give", "Objets", "Pierres, perles, cendres, sorts et talismans", tab_give},
+    {"Builds", "Objets", "Armure, stats et sorts enregistr\xC3\xA9s", tab_builds},
+    {"Cosm\xC3\xA9tique", "Apparence", "Apparence de l'armure", tab_cosmetic},
+    {"Menus", "Outils", "Menus du jeu \xC3\xA0 distance", tab_menus},
+    {"Plus", "Outils", "Charge, fl\xC3\xA9" "au et ar\xC3\xB4me", tab_plus},
+    {"Diagnostic", "Outils", "\xC3\x89tat du mod et journal", tab_diag},
+    {"Interface", "Outils", "Style et couleurs du panneau", tab_interface},
+};
+static const int kSectionCount = (int)(sizeof(kSections) / sizeof(kSections[0]));
+static const int kClassicOrder[] = {0, 1, 8, 4, 6, 7, 5, 2, 3, 9, 10, 11};
+static int s_cur = 0, s_want = -1;
+
+#ifdef EF_PREVIEW
+void preview_select(int i) { s_want = i; }
+#endif
+
+static bool nav_item(const char* label, bool selected) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    float w = ImGui::GetContentRegionAvail().x, h = ImGui::GetFontSize() + 18.f;
+    bool clicked = ImGui::InvisibleButton(label, ImVec2(w, h), ImGuiButtonFlags_EnableNav);
+    bool hov = ImGui::IsItemHovered() || (ImGui::IsItemFocused() && GImGui->NavCursorVisible);
+    float r = ImGui::GetStyle().FrameRounding;
+    if (selected) {
+        ImVec4 bg = C_GOLD_LO;
+        bg.w = 0.32f;
+        dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), ImGui::GetColorU32(bg), r);
+        dl->AddRectFilled(ImVec2(p.x, p.y + 8), ImVec2(p.x + 3, p.y + h - 8), ImGui::GetColorU32(C_GOLD_HI), 2.f);
+    } else if (hov) {
+        dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), ImGui::GetColorU32(ImVec4(1, 1, 1, 0.05f)), r);
+    }
+    dl->AddText(ImVec2(p.x + 16, p.y + (h - ImGui::GetFontSize()) * 0.5f), ImGui::GetColorU32(selected ? C_GOLD_HI : hov ? C_TEXT : C_DIM), label);
+    return clicked;
+}
+
+static void draw_classic(const feat::Status& st, bool navKeys) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
+    dl->AddRectFilledMultiColor(wp, ImVec2(wp.x + ws.x, wp.y + 90), ImGui::GetColorU32(ImVec4(0.16f, 0.12f, 0.06f, 0.55f)),
+                                ImGui::GetColorU32(ImVec4(0.10f, 0.08f, 0.05f, 0.25f)), ImGui::GetColorU32(ImVec4(0, 0, 0, 0)),
+                                ImGui::GetColorU32(ImVec4(0, 0, 0, 0)));
+    ImGui::PushFont(g_title);
+    ImGui::PushStyleColor(ImGuiCol_Text, C_GOLD_HI);
+    ImGui::TextUnformatted("EldenFree");
+    ImGui::PopStyleColor();
+    ImGui::PopFont();
+    ImGui::SameLine();
+    ImGui::TextColored(C_DIM, EF_VERSION);
+    inline_right_pill(st.player ? "En jeu" : st.core ? "En attente de la partie" : "Initialisation", st.player ? C_OK : C_WARN);
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 8);
+    hint("F10 ou maintenir Menu (manette) pour ouvrir/fermer  \xC2\xB7  LB/RB : onglets  \xC2\xB7  A : valider  \xC2\xB7  B : retour / fermer  \xC2\xB7  curseurs : A puis gauche/droite, B pour finir  \xC2\xB7  stick droit : d\xC3\xA9" "filer");
+    ImVec2 lp = ImGui::GetCursorScreenPos();
+    dl->AddLine(ImVec2(lp.x, lp.y), ImVec2(lp.x + ImGui::GetContentRegionAvail().x, lp.y), ImGui::GetColorU32(C_GOLD_LO), 1.f);
+    ImGui::Dummy(ImVec2(0, 4));
+
+    ImGui::BeginChild("body", ImVec2(0, -34), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
+    int pos = 0;
+    for (int i = 0; i < kSectionCount; ++i)
+        if (kClassicOrder[i] == s_cur) pos = i;
+    if (navKeys) {
+        if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false)) s_want = kClassicOrder[(pos + kSectionCount - 1) % kSectionCount];
+        if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)) s_want = kClassicOrder[(pos + 1) % kSectionCount];
+    }
+    if (ImGui::BeginTabBar("tabs")) {
+        for (int i = 0; i < kSectionCount; ++i) {
+            int me = kClassicOrder[i];
+            ImGuiTabItemFlags fl = (s_want == me) ? ImGuiTabItemFlags_SetSelected : 0;
+            if (ImGui::BeginTabItem(kSections[me].label, nullptr, fl)) {
+                s_cur = me;
+                ImGui::Dummy(ImVec2(0, 4));
+                ImGui::BeginChild("scroll", ImVec2(0, 0), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
+                rs_scroll();
+                kSections[me].fn(st);
+                ImGui::EndChild();
+                ImGui::EndTabItem();
+            }
+        }
+        ImGui::EndTabBar();
+        s_want = -1;
+    }
+    ImGui::EndChild();
+}
+
+static void draw_modern(const feat::Status& st, bool navKeys) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
+    ImVec4 g0 = C_GOLD_LO, g1 = C_GOLD_LO;
+    g0.w = 0.34f;
+    g1.w = 0.f;
+    ImU32 z = ImGui::GetColorU32(ImVec4(0, 0, 0, 0));
+    dl->AddRectFilledMultiColor(wp, ImVec2(wp.x + ws.x * 0.7f, wp.y + 84), ImGui::GetColorU32(g0), z, z, ImGui::GetColorU32(g1));
+
+    ImGui::PushFont(g_title);
+    ImGui::PushStyleColor(ImGuiCol_Text, C_GOLD_HI);
+    ImGui::TextUnformatted("EldenFree");
+    ImGui::PopStyleColor();
+    float titleH = ImGui::GetFontSize();
+    ImGui::PopFont();
+    ImGui::SameLine();
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + titleH - ImGui::GetFontSize() - 2);
+    ImGui::TextColored(C_DIM, EF_VERSION);
+    inline_right_pill(st.player ? "En jeu" : st.core ? "En attente de la partie" : "Initialisation", st.player ? C_OK : C_WARN);
+    ImVec2 lp = ImGui::GetCursorScreenPos();
+    float lw = ImGui::GetContentRegionAvail().x;
+    dl->AddRectFilledMultiColor(lp, ImVec2(lp.x + lw, lp.y + 2), ImGui::GetColorU32(C_GOLD), z, z, ImGui::GetColorU32(C_GOLD));
+    ImGui::Dummy(ImVec2(0, 8));
+
+    if (navKeys) {
+        if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false)) s_want = (s_cur + kSectionCount - 1) % kSectionCount;
+        if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)) s_want = (s_cur + 1) % kSectionCount;
+    }
+    if (s_want >= 0 && s_want < kSectionCount) s_cur = s_want;
+    s_want = -1;
+
+    float scale = ImGui::GetIO().FontGlobalScale;
+    ImGui::BeginChild("body", ImVec2(0, -34), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10, 12));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10, 3));
+    ImGui::BeginChild("nav", ImVec2(196.f * scale, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
+    const char* group = nullptr;
+    for (int i = 0; i < kSectionCount; ++i) {
+        if (!group || strcmp(group, kSections[i].group) != 0) {
+            group = kSections[i].group;
+            if (i) ImGui::Dummy(ImVec2(0, 6));
+            ImGui::PushFont(g_small);
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 6);
+            std::string up = group;
+            for (auto& ch : up) ch = (char)toupper((unsigned char)ch);
+            ImGui::TextColored(C_GOLD_LO, "%s", up.c_str());
+            ImGui::PopFont();
+        }
+        if (nav_item(kSections[i].label, i == s_cur)) s_cur = i;
+    }
+    {
+        ImGui::PushFont(g_small);
+        const char* keys = "F10 / Menu : ouvrir\nLB RB : sections\nA : valider   B : retour\nStick droit : d\xC3\xA9" "filer";
+        float kh = ImGui::CalcTextSize(keys).y;
+        float yb = ImGui::GetWindowHeight() - kh - 14.f;
+        if (yb > ImGui::GetCursorPosY() + 8.f) {
+            ImGui::SetCursorPos(ImVec2(16.f, yb));
+            ImGui::TextColored(C_DIM, "%s", keys);
+        }
+        ImGui::PopFont();
+    }
+    ImGui::EndChild();
+    ImGui::PopStyleVar(2);
+    ImGui::SameLine();
+    ImGui::BeginChild("content", ImVec2(0, 0), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
+    ImGui::PushFont(g_title);
+    ImGui::TextUnformatted(kSections[s_cur].label);
+    float th = ImGui::GetFontSize();
+    ImGui::PopFont();
+    ImGui::SameLine();
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + th - ImGui::GetFontSize() - 3);
+    ImGui::TextColored(C_DIM, "%s", kSections[s_cur].sub);
+    ImGui::Dummy(ImVec2(0, 2));
+    ImGui::PushID(s_cur);
+    ImGui::BeginChild("scroll", ImVec2(0, 0), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
+    rs_scroll();
+    kSections[s_cur].fn(st);
+    ImGui::EndChild();
+    ImGui::PopID();
+    ImGui::EndChild();
+    ImGui::EndChild();
+}
+
 bool draw_menu_button() {
     ImGuiIO& io = ImGui::GetIO();
     ImVec2 sz(300, 52);
@@ -1014,6 +1329,7 @@ bool draw_menu_button() {
 }
 
 void draw() {
+    apply_theme();
     ImGuiIO& io = ImGui::GetIO();
     static bool wasPad = false;
     bool padNow = overlay::pad_mode();
@@ -1032,7 +1348,8 @@ void draw() {
     if (cos) {
         ImVec2 csz(std::min(io.DisplaySize.x * 0.94f, std::max(1100.f, io.DisplaySize.x * 0.8f)), io.DisplaySize.y * 0.97f);
         ImGui::SetNextWindowSize(csz, ImGuiCond_Always);
-        ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+        float shift = s_modern ? std::min((196.f * io.FontGlobalScale + 10.f) * 0.5f, std::max(0.f, (io.DisplaySize.x - csz.x) * 0.5f - 4.f)) : 0.f;
+        ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f - shift, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
         wf |= ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize;
     } else if (s_cosRestore) {
         s_cosRestore = false;
@@ -1062,84 +1379,32 @@ void draw() {
         bg->AddRect(a0, a1, ImGui::GetColorU32(C_GOLD_LO));
     }
 
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
-    dl->AddRectFilledMultiColor(wp, ImVec2(wp.x + ws.x, wp.y + 90), ImGui::GetColorU32(ImVec4(0.16f, 0.12f, 0.06f, 0.55f)),
-                                ImGui::GetColorU32(ImVec4(0.10f, 0.08f, 0.05f, 0.25f)), ImGui::GetColorU32(ImVec4(0, 0, 0, 0)),
-                                ImGui::GetColorU32(ImVec4(0, 0, 0, 0)));
-
-    ImGui::PushFont(g_title);
-    ImGui::PushStyleColor(ImGuiCol_Text, C_GOLD_HI);
-    ImGui::TextUnformatted("EldenFree");
-    ImGui::PopStyleColor();
-    ImGui::PopFont();
-    ImGui::SameLine();
-    ImGui::TextColored(C_DIM, EF_VERSION);
-    inline_right_pill(st.player ? "En jeu" : st.core ? "En attente de la partie" : "Initialisation", st.player ? C_OK : C_WARN);
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 8);
-    hint("F10 ou maintenir Menu (manette) pour ouvrir/fermer  \xC2\xB7  LB/RB : onglets  \xC2\xB7  A : valider  \xC2\xB7  B : retour / fermer  \xC2\xB7  curseurs : A puis gauche/droite, B pour finir  \xC2\xB7  stick droit : d\xC3\xA9" "filer");
-    ImVec2 lp = ImGui::GetCursorScreenPos();
-    dl->AddLine(ImVec2(lp.x, lp.y), ImVec2(lp.x + ImGui::GetContentRegionAvail().x, lp.y), ImGui::GetColorU32(C_GOLD_LO), 1.f);
-    ImGui::Dummy(ImVec2(0, 4));
-
-    float footer = 34;
-    ImGui::BeginChild("body", ImVec2(0, -footer), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
-    static int curTab = 0, wantTab = -1;
-    const int tabCount = 11;
     static bool popupPrev = false;
     bool popupNow = popup_open();
     bool anyPopup = popupNow || popupPrev;
     popupPrev = popupNow;
-    if (!ImGui::IsKeyDown(ImGuiKey_GamepadBack) && !anyPopup && !ImGui::IsAnyItemActive()) {
-        if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false)) wantTab = (curTab + tabCount - 1) % tabCount;
-        if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)) wantTab = (curTab + 1) % tabCount;
-    }
+    bool navKeys = !ImGui::IsKeyDown(ImGuiKey_GamepadBack) && !anyPopup && !ImGui::IsAnyItemActive();
     if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) && !ImGui::IsAnyItemActive() && !anyPopup) {
         feat::g_menuOpen = false;
         if (!feat::g_fromGameMenu) overlay::block_inputs_until_release();
     }
-    int tabIdx = 0;
-    if (ImGui::BeginTabBar("tabs")) {
-        auto tab = [&](const char* name, void (*fn)(const feat::Status&)) {
-            int me = tabIdx++;
-            ImGuiTabItemFlags fl = (wantTab == me) ? ImGuiTabItemFlags_SetSelected : 0;
-            if (ImGui::BeginTabItem(name, nullptr, fl)) {
-                curTab = me;
-                ImGui::Dummy(ImVec2(0, 4));
-                ImGui::BeginChild("scroll", ImVec2(0, 0), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
-                rs_scroll();
-                fn(st);
-                ImGui::EndChild();
-                ImGui::EndTabItem();
-            }
-        };
-        tab("Boss", tab_boss);
-        tab("Monde", tab_world);
-        tab("Menus", tab_menus);
-        tab("Armes", tab_weapons);
-        tab("Builds", tab_builds);
-        tab("Cosm\xC3\xA9tique", tab_cosmetic);
-        tab("Give", tab_give);
-        tab("Torrent", tab_torrent);
-        tab("Joueur", tab_player);
-        tab("Plus", tab_plus);
-        tab("Diagnostic", tab_diag);
-        ImGui::EndTabBar();
-        wantTab = -1;
-    }
+    if (s_modern) draw_modern(st, navKeys);
+    else draw_classic(st, navKeys);
     if (s_cosPrev && !s_cosNow) s_cosRestore = true;
     s_cosPrev = s_cosNow;
     s_cosNow = false;
-    ImGui::EndChild();
 
     double age = feat::now() - st.msgTime;
     if (!st.msg.empty() && age < 8.0) {
         float a = age > 6.0 ? (float)(1.0 - (age - 6.0) / 2.0) : 1.f;
         ImGui::PushStyleVar(ImGuiStyleVar_Alpha, a);
-        ImGui::PushStyleColor(ImGuiCol_Text, C_GOLD_HI);
         ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted("\xE2\x97\x86");
-        ImGui::PopStyleColor();
+        {
+            ImVec2 dp = ImGui::GetCursorScreenPos();
+            float fs = ImGui::GetFontSize(), cy = dp.y + ImGui::GetStyle().FramePadding.y + fs * 0.5f, d = 5.f;
+            ImGui::GetWindowDrawList()->AddQuadFilled(ImVec2(dp.x + d, cy - d), ImVec2(dp.x + d * 2, cy), ImVec2(dp.x + d, cy + d), ImVec2(dp.x, cy), ImGui::GetColorU32(C_GOLD_HI));
+            ImGui::Dummy(ImVec2(d * 2, fs));
+        }
         ImGui::SameLine();
         ImGui::TextUnformatted(st.msg.c_str());
         ImGui::PopStyleVar();

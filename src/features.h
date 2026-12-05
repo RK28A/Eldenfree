@@ -16,6 +16,7 @@ struct Status {
     bool pRide2 = false, pRide3 = false, rideGuard = false;
     int dupeRows = -1;
     int malenia = -1;
+    int giveLeft = 0;
     bool buildsReady = false, buildBusy = false;
     bool dupeFree = false;
     uint32_t gemR = 0, gemL = 0;

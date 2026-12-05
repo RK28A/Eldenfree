@@ -36,6 +36,9 @@ struct Config {
     bool buildStats = true;
     bool lookOn = false;
     float cosDist = 5.0f;
+    bool uiClassic = false;
+    float uiAccent[3] = {0.784f, 0.631f, 0.353f};
+    float uiBgAlpha = 0.97f, uiRound = 1.0f, uiScale = 1.0f, uiTint = 1.0f;
     uint32_t look[4] = {0, 0, 0, 0};
     bool graceMenu = false;
     int jumpKey = 0x46;

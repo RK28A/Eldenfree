@@ -27,6 +27,9 @@ std::atomic<double> g_cosPreviewT{-10.0};
 std::atomic<float> g_cosYaw{0.f};
 
 static std::mutex s_m;
+static std::deque<std::pair<uint32_t, int>> s_giveQ;
+static double s_giveNext = 0;
+static void queue_give(uint32_t item, int qty) { s_giveQ.push_back({item, qty}); }
 static Status s_st;
 static std::vector<WeaponRow> s_weps;
 static std::deque<std::pair<Act, uint32_t>> s_q;
@@ -208,7 +211,7 @@ static void act_stones() {
         int held = game::inv_qty(item);
         if (held >= target) { ++full; continue; }
         if (held > 0) { game::inv_qty(item, target); ++set; }
-        else if (held == 0 && canGive) { game::give_item(item, target); ++given; }
+        else if (held == 0 && canGive) { queue_give(item, target); ++given; }
         else ++failed;
     }
     elog("Pierres de forge : %zu types, %d completes, %d donnees, %d deja au max, %d echec", ids.size(), set, given, full, failed);
@@ -385,7 +388,7 @@ static void act_remembrances(bool dlc) {
         }
         if (held >= target) { ++done; continue; }
         if (!canGive) { ++failed; continue; }
-        game::give_item(item, target - std::max(held, 0));
+        queue_give(item, target - std::max(held, 0));
         ++done;
     }
     elog("Souvenirs : %d types, %d completes, %d deja au max, %d echec", types, done, full, failed);
@@ -527,7 +530,7 @@ static void act_give_kind_all(uint32_t arg) {
         if (a.dlc != dlc) continue;
         uint32_t item = kKindCat[kind] | a.id;
         if (game::inv_qty(item) > 0) { ++had; continue; }
-        game::give_item(item, 1);
+        queue_give(item, 1);
         ++given;
     }
     elog("%s (%s) : %d donnes, %d deja possedes", kKindName[kind], dlc ? "DLC" : "base", given, had);
@@ -561,7 +564,7 @@ static void act_give_all_ashes(bool dlc) {
         if (a.dlc != dlc) continue;
         uint32_t item = 0x80000000u | a.id;
         if (game::inv_qty(item) > 0) { ++had; continue; }
-        game::give_item(item, 1);
+        queue_give(item, 1);
         ++given;
     }
     elog("Cendres de guerre (%s) : %d donnees, %d deja possedees", dlc ? "DLC" : "base", given, had);
@@ -603,7 +606,7 @@ static void act_give_bells(uint32_t idx) {
     for (uint32_t id : f.ids) {
         uint32_t item = 0x40000000u | id;
         if (game::inv_qty(item) > 0) { ++had; continue; }
-        game::give_item(item, 1);
+        queue_give(item, 1);
         ++given;
     }
     elog("Perles %s : %d donnees, %d deja possedees", f.label.c_str(), given, had);
@@ -1928,6 +1931,15 @@ static DWORD WINAPI tick_thread(void*) {
             tick_dupe(st);
             tick_builds(t, st);
             tick_bells(t);
+            st.giveLeft = (int)s_giveQ.size();
+            if (!s_giveQ.empty() && t >= s_giveNext && pl) {
+                auto gq = s_giveQ.front();
+                s_giveQ.pop_front();
+                game::give_item(gq.first, gq.second);
+                s_giveNext = t + 0.12;
+                if (s_giveQ.empty()) msg("Distribution termin\xC3\xA9" "e");
+            }
+            if (!pl) s_giveQ.clear();
             tick_ashes(t, st);
             tick_givelists(t);
             tick_preview(t, pl, mounted);
