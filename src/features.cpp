@@ -571,6 +571,34 @@ static void act_give_all_ashes(bool dlc) {
     msg(std::string(dlc ? "Cendres du DLC" : "Cendres du jeu de base") + " : " + std::to_string(given) + " donn\xC3\xA9" "e(s), " + std::to_string(had) + " d\xC3\xA9j\xC3\xA0 poss\xC3\xA9" "d\xC3\xA9" "e(s)");
 }
 
+static uint32_t s_dumplingId = 0;
+
+static void tick_dumpling(double t, Status& st) {
+    static double next = 0;
+    if (t < next) return;
+    next = t + 1.0;
+    if (!looks::catalog_ready() || !st.player) { st.dumpling = -2; return; }
+    if (!s_dumplingId) {
+        static const std::vector<std::vector<std::string>> tries = {{"dumpling"}, {"boulette", "noir"}, {"raviol", "noir"}, {"quenelle", "noir"}, {"boule", "noir"}};
+        for (auto& nd : tries)
+            if ((s_dumplingId = looks::find_piece(0, nd))) break;
+        if (s_dumplingId) elog("Boulette noire : armure %u (%s)", s_dumplingId, looks::piece_name(s_dumplingId).c_str());
+    }
+    if (!s_dumplingId) { st.dumpling = -1; return; }
+    st.dumplingName = looks::piece_name(s_dumplingId);
+    st.dumpling = game::inv_qty(0x10000000u | s_dumplingId) > 0 ? 1 : 0;
+}
+
+static void act_give_dumpling() {
+    if (!game::player() || !s_dumplingId) return;
+    if (!game::g.itemGib || !game::g.mapItemMan) { msg("Fonction d'obtention introuvable"); return; }
+    uint32_t item = 0x10000000u | s_dumplingId;
+    if (game::inv_qty(item) > 0) { msg("Tu as d\xC3\xA9j\xC3\xA0 cette pi\xC3\xA8" "ce"); return; }
+    game::give_item(item, 1);
+    elog("Boulette noire donnee (%u)", s_dumplingId);
+    msg("\xC2\xAB " + looks::piece_name(s_dumplingId) + " \xC2\xBB obtenue");
+}
+
 static void act_fix_bell() {
     if (!game::player()) { msg("Charge ta partie d'abord"); return; }
     int before = game::flag_get(60110);
@@ -924,6 +952,7 @@ static void process_actions() {
         case Act::GiveAsh: act_give_ash(a.second); break;
         case Act::GiveAllAshes: act_give_all_ashes(a.second != 0); break;
         case Act::GiveItem: act_give_kind_item(a.second); break;
+        case Act::GiveDumpling: act_give_dumpling(); break;
         case Act::GiveAllKind: act_give_kind_all(a.second); break;
         case Act::DupWeapon: act_dup(a.second); break;
         case Act::RefreshInv: refresh_weapons(); break;
@@ -1938,6 +1967,7 @@ static DWORD WINAPI tick_thread(void*) {
             if (!pl) s_giveQ.clear();
             tick_ashes(t, st);
             tick_givelists(t);
+            tick_dumpling(t, st);
             tick_preview(t, pl, mounted);
             looks::tick(t, pl);
 

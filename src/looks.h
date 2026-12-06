@@ -28,6 +28,7 @@ const std::vector<Piece>& catalog(int cat);
 const std::vector<FullSet>& full_sets();
 void apply_full_set(size_t i);
 std::string piece_name(uint32_t id);
+uint32_t find_piece(int cat, const std::vector<std::string>& needles);
 void tick(double t, uintptr_t pl);
 void request_refresh();
 

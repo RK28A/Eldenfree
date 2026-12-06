@@ -864,6 +864,15 @@ static void tab_give(const feat::Status& st) {
     }
     card_end();
 
+    if (st.dumpling == 0) {
+        std::string dt = st.dumplingName.empty() ? "Boulette noire" : st.dumplingName;
+        card_begin("gdump", dt.c_str(), "Casque au taux de butin de 0,5 %. Un seul exemplaire : ce bouton dispara\xC3\xAEt d\xC3\xA8s que tu l'as dans ton inventaire.");
+        if (primary("Obtenir ce casque", st.player)) feat::post(feat::Act::GiveDumpling);
+        card_end();
+    } else if (st.dumpling == -1) {
+        hint("Boulette noire : casque introuvable dans les noms d'armures du jeu.");
+    }
+
     card_begin("gbell", "Cloche d'invocation d'esprits", "Si tu t'es donn\xC3\xA9 la cloche avec un outil de triche, le jeu n'a pas not\xC3\xA9 que tu l'as obtenue et refuse les invocations. Ce bouton active ce marqueur (et donne la cloche si elle manque).");
     if (primary("R\xC3\xA9parer la cloche d'invocation", st.player && st.flags)) feat::post(feat::Act::FixBell);
     card_end();

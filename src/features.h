@@ -8,7 +8,7 @@ namespace feat {
 
 constexpr uint32_t GREYOLL_FLAG = 1050400800;
 
-enum class Act { ResetGreyoll, UnlockMap, UnlockGraces, UnlockBells, DupWeapon, RefreshInv, SaveCfg, OpenMenu, ResetCast, ResetJump, MapBase, MapDlc, GracesBase, GracesDlc, GiveBloodboil, ResetFlail, BuildSave, BuildLoad, BuildDelete, GiveStones, GiveBells, GiveRemembrances, FixBell, GiveAsh, GiveAllAshes, GiveItem, GiveAllKind };
+enum class Act { ResetGreyoll, UnlockMap, UnlockGraces, UnlockBells, DupWeapon, RefreshInv, SaveCfg, OpenMenu, ResetCast, ResetJump, MapBase, MapDlc, GracesBase, GracesDlc, GiveBloodboil, ResetFlail, BuildSave, BuildLoad, BuildDelete, GiveStones, GiveBells, GiveRemembrances, FixBell, GiveAsh, GiveAllAshes, GiveItem, GiveAllKind, GiveDumpling };
 
 struct Status {
     bool menus = false;
@@ -17,6 +17,8 @@ struct Status {
     int dupeRows = -1;
     int malenia = -1;
     int giveLeft = 0;
+    int dumpling = -2;
+    std::string dumplingName;
     bool buildsReady = false, buildBusy = false;
     bool dupeFree = false;
     uint32_t gemR = 0, gemL = 0;

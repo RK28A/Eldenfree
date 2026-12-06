@@ -105,6 +105,19 @@ std::string piece_name(uint32_t id) {
     return it == s_names.end() ? "" : it->second;
 }
 
+uint32_t find_piece(int cat, const std::vector<std::string>& needles) {
+    if (!s_catReady.load()) return 0;
+    for (auto& p : s_cat[cat & 3]) {
+        std::string n = p.name;
+        for (auto& ch : n) ch = (char)tolower((unsigned char)ch);
+        bool all = true;
+        for (auto& nd : needles)
+            if (n.find(nd) == std::string::npos) { all = false; break; }
+        if (all) return p.id;
+    }
+    return 0;
+}
+
 static bool prot(uint32_t id) { return id >= 10000 && game::param_find(s_prot, (int32_t)id) != 0; }
 
 struct TV {
