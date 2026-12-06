@@ -577,15 +577,20 @@ static void tick_dumpling(double t, Status& st) {
     static double next = 0;
     if (t < next) return;
     next = t + 1.0;
-    if (!looks::catalog_ready() || !st.player) { st.dumpling = -2; return; }
+    if (!game::params_ready() || !st.player) { st.dumpling = -2; return; }
     if (!s_dumplingId) {
-        static const std::vector<std::vector<std::string>> tries = {{"dumpling"}, {"boulette", "noir"}, {"raviol", "noir"}, {"quenelle", "noir"}, {"boule", "noir"}};
-        for (auto& nd : tries)
-            if ((s_dumplingId = looks::find_piece(0, nd))) break;
-        if (s_dumplingId) elog("Boulette noire : armure %u (%s)", s_dumplingId, looks::piece_name(s_dumplingId).c_str());
+        auto pt = game::param_tables("EQUIP_PARAM_PROTECTOR_ST");
+        if (!pt.empty() && game::param_find(pt[0], 2020000)) s_dumplingId = 2020000;
+        if (!s_dumplingId && looks::catalog_ready()) {
+            static const std::vector<std::vector<std::string>> tries = {{"dumpling"}, {"boulette", "noir"}, {"raviol", "noir"}, {"quenelle", "noir"}};
+            for (auto& nd : tries)
+                if ((s_dumplingId = looks::find_piece(0, nd))) break;
+        }
+        if (s_dumplingId) elog("Black Dumpling : armure %u", s_dumplingId);
     }
     if (!s_dumplingId) { st.dumpling = -1; return; }
     st.dumplingName = looks::piece_name(s_dumplingId);
+    if (st.dumplingName.empty()) game::fmg_text(12, s_dumplingId, st.dumplingName);
     st.dumpling = game::inv_qty(0x10000000u | s_dumplingId) > 0 ? 1 : 0;
 }
 
@@ -596,7 +601,8 @@ static void act_give_dumpling() {
     if (game::inv_qty(item) > 0) { msg("Tu as d\xC3\xA9j\xC3\xA0 cette pi\xC3\xA8" "ce"); return; }
     game::give_item(item, 1);
     elog("Boulette noire donnee (%u)", s_dumplingId);
-    msg("\xC2\xAB " + looks::piece_name(s_dumplingId) + " \xC2\xBB obtenue");
+    std::string dn = looks::piece_name(s_dumplingId);
+    msg(dn.empty() ? std::string("Black Dumpling obtenu") : "\xC2\xAB " + dn + " \xC2\xBB obtenu");
 }
 
 static void act_fix_bell() {
