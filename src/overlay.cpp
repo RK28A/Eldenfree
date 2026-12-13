@@ -539,24 +539,25 @@ static void sprint_filter(XINPUT_STATE* st) {
         return;
     }
     ULONGLONG now = GetTickCount64();
+    static bool moved = false;
     float lx = st->Gamepad.sThumbLX / 32767.f, ly = st->Gamepad.sThumbLY / 32767.f;
-    bool moving = lx * lx + ly * ly > 0.45f * 0.45f;
+    bool moving = lx * lx + ly * ly > 0.30f * 0.30f;
     if (l3 && !l3Prev) {
         if (g_sprintLock) {
             g_sprintLock = false;
-            l3Eaten = true;
-        } else if (moving) {
+        } else {
             g_sprintLock = true;
-            l3Eaten = true;
+            moved = moving;
             idleSince = 0;
             holdUntil = now + 450;
         }
     }
-    if (!l3) l3Eaten = false;
+    l3Eaten = l3;
     if (g_sprintLock) {
+        if (moving) moved = true;
         if (!moving) {
             if (!idleSince) idleSince = now;
-            else if (now - idleSince > 250) g_sprintLock = false;
+            else if (now - idleSince > (moved ? 250u : 2000u)) g_sprintLock = false;
         } else {
             idleSince = 0;
         }

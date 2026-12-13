@@ -1852,18 +1852,19 @@ static void tick_sprint(uintptr_t pl, bool mounted, Status& st) {
     static bool on = false;
     bool lock = overlay::sprint_active();
     st.sprintLock = lock;
-    float mult = std::clamp(g_cfg.sprintMult, 1.f, 2.f);
-    bool want = false;
+    float mult = std::clamp(g_cfg.sprintMult, 1.f, 3.f);
+    float apply = 0.f;
     if (pl && lock && g_cfg.fastSprint && !mounted && mult > 1.001f && !s_castActive && !s_flailOn) {
         int q[10];
         int qn = game::anim_queue(pl, q);
         for (int i = 0; i < qn; ++i) {
             int m = q[i] % 1000000;
-            if (m == 22200 || m == 22100) want = true;
+            if (m == 22200 || m == 22100) apply = std::max(apply, mult);
+            else if (m >= 20000 && m < 21000) apply = std::max(apply, mult * 1.35f);
         }
     }
-    if (want) {
-        game::set_anim_speed(pl, mult);
+    if (apply > 0.f) {
+        game::set_anim_speed(pl, apply);
         on = true;
     } else if (on) {
         if (pl && !s_castActive && !s_flailOn) game::set_anim_speed(pl, 1.f);

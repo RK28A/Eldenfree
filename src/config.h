@@ -37,7 +37,7 @@ struct Config {
     bool lookOn = false;
     float cosDist = 5.0f;
     bool fastSprint = false;
-    float sprintMult = 1.25f;
+    float sprintMult = 1.6f;
     bool uiClassic = false;
     float uiAccent[3] = {0.784f, 0.631f, 0.353f};
     float uiBgAlpha = 0.97f, uiRound = 1.0f, uiScale = 1.0f, uiTint = 1.0f;

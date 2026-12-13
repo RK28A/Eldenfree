@@ -781,10 +781,10 @@ static void tab_player(const feat::Status& st) {
     right_pill(st.sprintFast ? "Sprint rapide" : st.sprintLock ? "Sprint verrouill\xC3\xA9" : "Inactif", st.sprintFast ? C_OK : st.sprintLock ? C_WARN : C_DIM);
     if (toggle("Sprint au clic du stick gauche", &g_cfg.fastSprint)) save();
     ImGui::PushItemWidth(-1);
-    slider_f("##spm", &g_cfg.sprintMult, 1.f, 2.f, "Vitesse du sprint au stick  x%.2f");
+    slider_f("##spm", &g_cfg.sprintMult, 1.f, 3.f, "Vitesse du sprint au stick  x%.2f");
     if (ImGui::IsItemDeactivatedAfterEdit()) save();
     ImGui::PopItemWidth();
-    hint("Le sprint s'arr\xC3\xAAte quand tu l\xC3\xA2" "ches le stick ou recliques dessus. B fait toujours la roulade. \xC3\x80 l'arr\xC3\xAAt, le clic du stick garde sa fonction normale (s'accroupir). Tenir B donne le sprint normal, sans bonus.");
+    hint("L'acc\xC3\xA9l\xC3\xA9ration part d\xC3\xA8s le clic. Le sprint s'arr\xC3\xAAte quand tu l\xC3\xA2" "ches le stick ou recliques dessus. B fait toujours la roulade. Tant que l'option est activ\xC3\xA9" "e, le clic du stick ne fait plus s'accroupir. Tenir B donne le sprint normal, sans bonus.");
     card_end();
 
     card_begin("cast", "Cast rapide des buffs", "Acc\xC3\xA9l\xC3\xA8re uniquement les buffs : sorts / incantations de buff, cendres de guerre de buff (hurlements...) et la Fiole merveilleuse. Les attaques gardent leur vitesse normale.");
