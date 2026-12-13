@@ -11,6 +11,7 @@ bool pad_seen();
 void block_inputs_until_release();
 bool pad_mode();
 float pad_rstick_y();
+bool sprint_active();
 }
 
 namespace ui {

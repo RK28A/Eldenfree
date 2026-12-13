@@ -78,6 +78,8 @@ void cfg_load() {
     c.aowBuff = gets(L"Player", L"AshOfWarBuffAnimsV6");
     c.freeAshDupe = geti(L"Menus", L"FreeAshDupe", c.freeAshDupe);
     c.buildStats = geti(L"Builds", L"RestoreStats", c.buildStats);
+    c.fastSprint = geti(L"Player", L"StickSprint", c.fastSprint);
+    c.sprintMult = getf(L"Player", L"StickSprintMult", c.sprintMult);
     c.uiClassic = geti(L"UI", L"Classic", c.uiClassic);
     c.uiAccent[0] = getf(L"UI", L"AccentR", c.uiAccent[0]);
     c.uiAccent[1] = getf(L"UI", L"AccentG", c.uiAccent[1]);
@@ -161,6 +163,8 @@ void cfg_save() {
     puts_(L"Player", L"AshOfWarBuffAnimsV6", c.aowBuff);
     puti(L"Menus", L"FreeAshDupe", c.freeAshDupe);
     puti(L"Builds", L"RestoreStats", c.buildStats);
+    puti(L"Player", L"StickSprint", c.fastSprint);
+    putf(L"Player", L"StickSprintMult", c.sprintMult);
     puti(L"UI", L"Classic", c.uiClassic);
     putf(L"UI", L"AccentR", c.uiAccent[0]);
     putf(L"UI", L"AccentG", c.uiAccent[1]);

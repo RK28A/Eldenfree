@@ -1848,6 +1848,30 @@ static void tick_preview(double t, uintptr_t pl, bool mounted) {
     mem::write_raw(ph + 0x60, q, 16);
 }
 
+static void tick_sprint(uintptr_t pl, bool mounted, Status& st) {
+    static bool on = false;
+    bool lock = overlay::sprint_active();
+    st.sprintLock = lock;
+    float mult = std::clamp(g_cfg.sprintMult, 1.f, 2.f);
+    bool want = false;
+    if (pl && lock && g_cfg.fastSprint && !mounted && mult > 1.001f && !s_castActive && !s_flailOn) {
+        int q[10];
+        int qn = game::anim_queue(pl, q);
+        for (int i = 0; i < qn; ++i) {
+            int m = q[i] % 1000000;
+            if (m == 22200 || m == 22100) want = true;
+        }
+    }
+    if (want) {
+        game::set_anim_speed(pl, mult);
+        on = true;
+    } else if (on) {
+        if (pl && !s_castActive && !s_flailOn) game::set_anim_speed(pl, 1.f);
+        on = false;
+    }
+    st.sprintFast = on;
+}
+
 static bool s_mcHave = false;
 static float s_mcLast[3];
 
@@ -1958,6 +1982,7 @@ static DWORD WINAPI tick_thread(void*) {
                 tick_cast(pl, st);
                 move_comp(pl, std::clamp(g_cfg.castSpeed, 1.f, 10.f), s_castActive);
             }
+            tick_sprint(pl, mounted, st);
             tick_weight(pl, st);
             tick_dupe(st);
             tick_builds(t, st);

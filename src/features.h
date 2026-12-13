@@ -17,6 +17,7 @@ struct Status {
     int dupeRows = -1;
     int malenia = -1;
     int giveLeft = 0;
+    bool sprintLock = false, sprintFast = false;
     int dumpling = -2;
     std::string dumplingName;
     bool buildsReady = false, buildBusy = false;

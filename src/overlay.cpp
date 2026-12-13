@@ -523,10 +523,63 @@ static void pad_capture(XINPUT_STATE* st) {
     if (g_padBlock && b == 0) g_padBlock = false;
 }
 
+static std::atomic<bool> g_sprintLock{false};
+
+static void sprint_filter(XINPUT_STATE* st) {
+    static bool l3Prev = false, bPrev = false, l3Eaten = false;
+    static ULONGLONG idleSince = 0, gapUntil = 0, holdUntil = 0;
+    WORD b = st->Gamepad.wButtons;
+    bool l3 = (b & XINPUT_GAMEPAD_LEFT_THUMB) != 0, bb = (b & XINPUT_GAMEPAD_B) != 0;
+    if (!g_cfg.fastSprint || feat::g_menuOpen) {
+        g_sprintLock = false;
+        l3Prev = l3;
+        bPrev = bb;
+        l3Eaten = false;
+        holdUntil = gapUntil = 0;
+        return;
+    }
+    ULONGLONG now = GetTickCount64();
+    float lx = st->Gamepad.sThumbLX / 32767.f, ly = st->Gamepad.sThumbLY / 32767.f;
+    bool moving = lx * lx + ly * ly > 0.45f * 0.45f;
+    if (l3 && !l3Prev) {
+        if (g_sprintLock) {
+            g_sprintLock = false;
+            l3Eaten = true;
+        } else if (moving) {
+            g_sprintLock = true;
+            l3Eaten = true;
+            idleSince = 0;
+            holdUntil = now + 450;
+        }
+    }
+    if (!l3) l3Eaten = false;
+    if (g_sprintLock) {
+        if (!moving) {
+            if (!idleSince) idleSince = now;
+            else if (now - idleSince > 250) g_sprintLock = false;
+        } else {
+            idleSince = 0;
+        }
+        if (bb && !bPrev) {
+            g_sprintLock = false;
+            holdUntil = 0;
+            gapUntil = now + 70;
+        }
+    }
+    if (l3Eaten) st->Gamepad.wButtons &= ~XINPUT_GAMEPAD_LEFT_THUMB;
+    if (g_sprintLock || now < holdUntil) st->Gamepad.wButtons |= XINPUT_GAMEPAD_B;
+    else if (now < gapUntil) st->Gamepad.wButtons &= ~XINPUT_GAMEPAD_B;
+    l3Prev = l3;
+    bPrev = bb;
+}
+
+bool sprint_active() { return g_sprintLock.load(); }
+
 template <int N> static DWORD WINAPI hk_xi(DWORD idx, XINPUT_STATE* st) {
     DWORD r = oXI[N].second(idx, st);
     if (r == ERROR_SUCCESS && st) {
         pad_capture(st);
+        sprint_filter(st);
         if (feat::g_menuOpen || g_padBlock) memset(&st->Gamepad, 0, sizeof(st->Gamepad));
     }
     return r;
